@@ -15,3 +15,7 @@
 ## 웹판
 - 주소: https://hunterkmyp.github.io/golf/ · 저장소 `hunterkmyp/golf` (이 폴더 그대로, `_draft` 는 제외)
 - 고친 뒤 `git add -A` → `git commit` → `git push`
+
+## 골퍼
+- `js/golfer.js`: 몸 · 얼굴 · 옷 · 손 · 클럽 모델과 스윙 자세. 옷은 `OUTFIT` 표에서 고침(0 기본 · 1 니트 · 2 마린 · 3 모던)
+- 설정의 "의상"이 자동이면 고원 = 기본, 해안 = 마린, 단풍 = 니트, 협곡 = 모던

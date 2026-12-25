@@ -152,7 +152,7 @@ class World {
     this.tees = new T.Group(); for (const s of [-1, 1]) { const m = new T.Mesh(new T.SphereGeometry(.09, 14, 10), L({ color: 0xd9432a })); m.position.set(s * 2.2, .07, 0); m.castShadow = true; this.tees.add(m); } this.scene.add(this.tees);
     this.aim = new Ribbon(90, 0xffffff, .9); this.trail = new Ribbon(260, 0xfff3c4, .75); this.scene.add(this.aim.mesh, this.trail.mesh);
     this.ring = new T.Mesh(new T.RingGeometry(.82, 1, 40), new T.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: .9, depthTest: false, side: T.DoubleSide })); this.ring.rotation.x = -Math.PI / 2; this.ring.renderOrder = 6; this.scene.add(this.ring);
-    this.golfer = new Golfer(); this.scene.add(this.golfer.g);
+    this.golfer = new GolfGolfer(); this.scene.add(this.golfer.g);
     // 새 · 오리 · 사슴
     this.birds = []; const bg = new T.BufferGeometry(); bg.setAttribute('position', new T.Float32BufferAttribute([0, 0, -.22, .75, .05, .1, 0, 0, .2], 3)); bg.computeVertexNormals(); const bm = new T.MeshBasicMaterial({ color: 0x39423f, side: T.DoubleSide });
     for (let i = 0; i < 9; i++) { const g = new T.Group(), a = new T.Mesh(bg, bm), b = new T.Mesh(bg, bm); b.scale.x = -1; g.add(a, b); this.scene.add(g); this.birds.push({ g, a, b, i }); }
@@ -284,47 +284,6 @@ function mkDeer(antler) {
 }
 
 /* ── 골퍼: 몸 +Z = 공 쪽, +X = 목표 쪽 ── */
-class Golfer {
-  constructor() {
-    const g = this.g = new T.Group(), M = (c, o) => new T.MeshStandardMaterial(Object.assign({ color: c, roughness: .8 }, o)), skin = M(0xe0ac88, { roughness: .6 }), shirt = this.shirt = M(0xf1ead8), pants = M(0x27405a), shoe = M(0xf3f0e8), cap = M(0xd9432a), dark = M(0x2a211c), glove = M(0xffffff), steel = M(0xc9ced2, { metalness: .85, roughness: .3 }), belt = M(0x5a3b22);
-    const add = (ge, m, p) => { const o = new T.Mesh(ge, m); o.castShadow = true; (p || g).add(o); return o; }; this.j = {}; const J = this.j;
-    this.UL = .3; this.FL = .29; this.TL = .44; this.SL = .43;
-    for (const s of ['L', 'R']) { J['ua' + s] = add(limbGeo(.3, .056, .044), skin); J['sl' + s] = add(limbGeo(.17, .074, .064), shirt); J['fa' + s] = add(limbGeo(.29, .044, .032), skin); J['th' + s] = add(limbGeo(.44, .092, .066), pants); J['sh' + s] = add(limbGeo(.43, .068, .046), pants); const f = J['ft' + s] = new T.Group(); g.add(f); const b = add(limbGeo(.17, .047, .044), shoe, f); b.rotation.x = Math.PI / 2; b.position.set(0, .046, -.06); b.scale.set(1.05, 1, .92); const so = add(new T.BoxGeometry(.088, .018, .25), dark, f); so.position.set(0, .009, .025); }
-    const prof = [[.001, -.02], [.128, 0], [.142, .06], [.146, .16], [.163, .27], [.182, .37], [.188, .43], [.165, .485], [.105, .53], [.062, .55], [.055, .6]].map(p => new T.Vector2(...p)), tg = new T.LatheGeometry(prof, 24); tg.scale(1.06, 1, .7); tg.computeVertexNormals(); this.torso = new T.Group(); g.add(this.torso); add(tg, shirt, this.torso);
-    const col1 = add(new T.TorusGeometry(.062, .014, 8, 20), shirt, this.torso); col1.rotation.x = Math.PI / 2; col1.position.y = .555; const nk = add(new T.CylinderGeometry(.05, .056, .13, 14), skin, this.torso); nk.position.y = .6;
-    this.hips = new T.Group(); g.add(this.hips); const hp = add(new T.SphereGeometry(.16, 20, 14), pants, this.hips); hp.scale.set(1.02, .82, .8); const bl = add(new T.CylinderGeometry(.158, .162, .038, 24), belt, this.hips); bl.scale.set(1.05, 1, .74); bl.position.y = .085;
-    const hd = this.head = new T.Group(); g.add(hd); const sk = add(new T.SphereGeometry(.105, 24, 18), skin, hd); sk.scale.set(.86, 1.08, .98); sk.position.y = .1; const jaw = add(new T.SphereGeometry(.07, 18, 12), skin, hd); jaw.scale.set(.86, .8, .9); jaw.position.set(0, .03, .03); const nose = add(new T.SphereGeometry(.016, 8, 8), skin, hd); nose.position.set(0, .085, .106); const hair = add(new T.SphereGeometry(.107, 20, 14, 0, 6.3, 0, 1.62), dark, hd); hair.scale.set(.9, 1.02, .98); hair.position.set(0, .104, -.012); hair.rotation.x = -.45;
-    for (const s of [-1, 1]) { const e = add(new T.SphereGeometry(.02, 8, 8), skin, hd); e.scale.set(.5, 1.1, .8); e.position.set(s * .091, .092, 0); const y = add(new T.SphereGeometry(.0105, 8, 8), dark, hd); y.position.set(s * .034, .108, .098); }
-    const cr = add(new T.SphereGeometry(.112, 24, 14, 0, 6.3, 0, 1.45), cap, hd); cr.scale.set(.9, 1.0, 1.0); cr.position.y = .125; const vs = add(new T.CylinderGeometry(.085, .085, .009, 24, 1, false, -1.45, 2.9), cap, hd); vs.scale.set(.93, 1, 1.25); vs.position.set(0, .142, .055); vs.rotation.x = .14;
-    this.hands = new T.Group(); g.add(this.hands); const h1 = add(new T.SphereGeometry(.043, 12, 10), glove, this.hands), h2 = add(new T.SphereGeometry(.041, 12, 10), skin, this.hands); h1.position.y = .03; h1.scale.set(.9, 1.15, 1); h2.position.y = -.045; h2.scale.set(.9, 1.15, 1);
-    this.club = new T.Group(); g.add(this.club); this.shaft = add(new T.CylinderGeometry(.0065, .0045, 1, 8), steel, this.club); const gp = add(new T.CylinderGeometry(.012, .010, .26, 10), dark, this.club); gp.position.y = .02; this.headW = add(new T.SphereGeometry(.056, 20, 14), M(0x23282c, { metalness: .5, roughness: .25 }), this.club); this.headW.scale.set(.82, .55, 1); this.headI = add(new T.BoxGeometry(.02, .05, .078), steel, this.club); this.headP = add(new T.BoxGeometry(.03, .026, .11), steel, this.club);
-    this.setClub('1W'); this.s = { phi: 0, cock: 0, sh: 0, hip: 0, w: 0 }; this.pose(0);
-  }
-  setClub(id) { const w = id === '1W' || id === '3W' || id === '4H', p = id === 'PT'; this.putter = p; this.headW.visible = w; this.headI.visible = !w && !p; this.headP.visible = p; if (w) this.headW.scale.setScalar(1).multiply(new T.Vector3(.82, .55, 1)).multiplyScalar(id === '1W' ? 1 : id === '3W' ? .82 : .68);
-    this.bz = p ? .52 : { '1W': .92, '3W': .86, '4H': .82 }[id] || (id === '5I' ? .78 : id === '7I' ? .74 : .68); this.bx = id === '1W' ? .16 : .04; this.lean = p ? .56 : w ? .42 : .5; }
-  place(x, y, z, aim) { const c = Math.cos(aim), s = Math.sin(aim);   // +X → (sin,0,-cos) , +Z → (cos,0,sin)
-    this.g.rotation.y = Math.PI / 2 - aim; const bx = this.bx, bz = this.bz; this.g.position.set(x - (s * bx + c * bz), y, z - (-c * bx + s * bz)); }
-  /* t: 0 준비 · -1 백스윙 끝 · 0+ 임팩트 뒤 · 1 마무리 */
-  pose(t, k) {
-    k = k == null ? 1 : k; const J = this.j, P = this.putter; let phi, cock, sh, hip, w;
-    if (P) { phi = t * .55 * k; cock = 0; sh = t * .28 * k; hip = 0; w = 0; }
-    else if (t < 0) { const q = -t; phi = -2.4 * q * k; cock = -1.55 * sstep(.12, .75, q * k); sh = -1.5 * q * k; hip = -.62 * q * k; w = -.05 * q * k; }
-    else { phi = 2.55 * t * k; cock = 1.75 * sstep(.25, .9, t * k); sh = 1.75 * t * k; hip = 1.35 * t * k; w = .1 * t * k; }
-    if (this.lag && t < 0) { cock = -1.55 * k * sstep(.02, .5, -t); hip = lerp(.35, -.62 * k, sstep(0, 1, -t)); w = lerp(.07, -.05, -t); }
-    const lean = this.lean * (t > 0 && !P ? 1 - .75 * sstep(.35, 1, t * k) : 1), hp = new T.Vector3(w, .9, -.1 + lean * .02); this.hips.position.copy(hp); this.hips.rotation.set(lean * .4, hip, 0, 'YXZ');
-    const ax = new T.Vector3(0, Math.cos(lean), Math.sin(lean)); this.torso.position.copy(hp).addScaledVector(ax, .06); const q0 = new T.Quaternion().setFromUnitVectors(new T.Vector3(0, 1, 0), ax), qy = new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 1, 0), sh * .8); this.torso.quaternion.copy(q0).multiply(qy);
-    const at = (x, y, z) => new T.Vector3(x, y, z).applyQuaternion(this.torso.quaternion).add(this.torso.position), sL = at(.185, .44, 0), sR = at(-.185, .44, 0);
-    this.head.position.copy(at(0, .63, .012)); const lk = t > 0 && !P ? sstep(.3, .8, t * k) : 0; this.head.rotation.set(lerp(lean + .35, .02, lk), lerp(clamp(sh * .12, -.2, .2), 1.35, lk), 0, 'YXZ');
-    // 스윙 원: 중심 → 공 방향이 0
-    const hub = at(0, .4, .06).lerp(new T.Vector3(0, .9 + .46 * Math.cos(this.lean), .46 * Math.sin(this.lean)), .75), B = new T.Vector3(this.bx * .3, .03, this.bz), e1 = B.clone().sub(hub), D = e1.length(); e1.normalize(); const e2 = new T.Vector3(1, 0, 0).addScaledVector(e1, -e1.x).normalize(), r = lerp(.56, .44, sstep(1, 2.4, Math.abs(phi)));
-    const dir = a => e1.clone().multiplyScalar(Math.cos(a)).addScaledVector(e2, Math.sin(a)), H = hub.clone().addScaledVector(dir(phi), r); if (!P) H.addScaledVector(new T.Vector3(0, 0, 1), .1 * sstep(1.2, 2.4, Math.abs(phi)));
-    const cd = dir(phi + cock), len = D - .56; this.hands.position.copy(H); this.hands.quaternion.setFromUnitVectors(new T.Vector3(0, -1, 0), cd); this.club.position.copy(H); this.club.quaternion.copy(this.hands.quaternion); this.shaft.scale.y = len; this.shaft.position.y = -len / 2; for (const h of [this.headW, this.headI, this.headP]) h.position.set(0, -len, h === this.headW ? .025 : .03);
-    const link = (m, a, b) => { m.position.copy(a); m.quaternion.setFromUnitVectors(Y0, V3.copy(b).sub(a).normalize()); };
-    const ik = (a, c, l1, l2, pole) => { const d = V4.copy(c).sub(a), L = Math.min(d.length(), (l1 + l2) * .999), n = d.clone().normalize(), x = (l1 * l1 - l2 * l2 + L * L) / (2 * L), y = Math.sqrt(Math.max(0, l1 * l1 - x * x)), q = pole.clone().addScaledVector(n, -pole.dot(n)).normalize(); return a.clone().addScaledVector(n, x).addScaledVector(q, y); };
-    const tq = v => v.applyQuaternion(this.torso.quaternion); for (const [s, S, pl] of [['L', sL, tq(new T.Vector3(.7, -.8, -.3))], ['R', sR, tq(new T.Vector3(-.7, -.8, -.3))]]) { const wr = H.clone().addScaledVector(cd, s === 'L' ? -.03 : .04), e = ik(S, wr, .3, .29, pl); link(J['ua' + s], S, e); link(J['sl' + s], S, e); link(J['fa' + s], e, wr); }
-    const hy = new T.Quaternion().setFromAxisAngle(Y0, hip); for (const [s, x] of [['L', .19], ['R', -.19]]) { const hj = new T.Vector3(x * .5, -.03, 0).applyQuaternion(hy).add(hp), up = s === 'R' && t > 0 && !P ? sstep(.25, 1, t * k) : 0, an = new T.Vector3(x + up * .06, .1 + up * .1, up * .02), kn = ik(hj, an, .44, .43, new T.Vector3(x * (s === 'R' ? 1 - up * 3 : 1) + up * .5, 0, 1)); link(J['th' + s], hj, kn); link(J['sh' + s], kn, an); const f = J['ft' + s]; f.position.set(an.x, up * .1, an.z); f.rotation.set(up * .85, (s === 'L' ? .3 : -.12) + up * .9, 0, 'YXZ'); }
-  }
-}
 const Y0 = new T.Vector3(0, 1, 0);
 window.GolfWorld = World; window.GolfLook = LOOK;
 })();
