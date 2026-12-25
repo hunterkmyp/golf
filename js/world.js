@@ -222,6 +222,7 @@ class World {
     const sk = []; for (let s = 10; s < h.len; s += 26) for (const o of [-76, 76]) { const p = h.at(s), x = p.x - p.dz * o, z = p.z + p.dx * o; if (Math.abs(x) < 176 && h.height(x, z) > .3 && h.dist(x, z) > 70) sk.push({ x, z, y: h.height(x, z) }); }
     const sg = this.geoStake || (this.geoStake = (() => { const g = new T.CylinderGeometry(.05, .05, 1.1, 6); g.translate(0, .5, 0); g.userData = { keep: 1 }; return g; })()); add(sg, this.mRock, sk, (t, i, im) => { M.makeTranslation(t.x, t.y, t.z); im.setMatrixAt(i, M); im.setColorAt(i, q.set(0xf7f5ee)); });
   }
+  ribbon(n, c, o) { return new Ribbon(n, c, o); }
   /* ── 매 화면 ── */
   setBall(b, vis) { const d = this.cam.position.distanceTo(V1.set(b.x, b.y, b.z)), s = Math.max(.0235, d * .0021 * (this.cam.fov / 50)); this.ball.visible = vis !== false; this.ball.scale.setScalar(s); this.ball.position.set(b.x, b.y - C.R + s, b.z); }
   update(dt, t, ball, moving) {

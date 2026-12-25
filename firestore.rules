@@ -1,8 +1,9 @@
 rules_version = '2';
-// 바람골 골프 온라인 순위 (golf-70cfb)
-// 읽기: 누구나(한 번에 20건 이하) · 쓰기: 새 기록 추가만 · 고치기/지우기 불가
+// 바람골 골프 (golf-70cfb) — 온라인 순위 + 실시간 대결
 service cloud.firestore {
   match /databases/{database}/documents {
+
+    // ── 온라인 순위: 읽기는 누구나(20건 이하), 새 기록 추가만, 고치기 · 지우기 불가 ──
     match /rk/{board}/s/{id} {
       allow get: if true;
       allow list: if request.query.limit <= 20;
@@ -10,10 +11,66 @@ service cloud.firestore {
       allow update, delete: if false;
     }
 
+    // ── 접속한 사람: b 0 대기 · 1 혼자 치는 중 · 2 대결 중 ──
+    match /on/{u} {
+      allow list: if request.query.limit <= 40;
+      allow create, update: if isId(u) && validOn(request.resource.data);
+      allow delete: if true;
+    }
+
+    // ── 방 ──
+    match /rm/{r} {
+      allow get: if true;
+      allow list: if request.query.limit <= 30;
+      allow create: if isId(r) && validRoom(request.resource.data);
+      allow update: if validRoom(request.resource.data) && request.resource.data.h == resource.data.h;
+      allow delete: if true;
+
+      // 방 안의 사람마다 문서 하나(자기 공 상태)
+      match /p/{u} {
+        allow get: if true;
+        allow list: if request.query.limit <= 12;
+        allow create, update: if isId(r) && isId(u) && validPlayer(request.resource.data);
+        allow delete: if true;
+      }
+    }
+
+    function isId(v) { return v.matches('^[a-z0-9]{12}$'); }
+    function isName(v) { return v is string && v.size() >= 1 && v.size() <= 12; }
+
+    function validOn(d) {
+      return d.keys().hasOnly(['n', 'b', 't']) && d.keys().hasAll(['n', 'b', 't'])
+        && isName(d.n) && d.b in [0, 1, 2] && d.t == request.time;
+    }
+
+    // h 방장 · n 방장 이름 · s 코스 번호 · c 홀 수 · l 난이도 · st 0 대기 1 경기 중 · g 판 번호 · v 부른 사람 · k 인원 · pl 이번 판 참가자
+    function validRoom(d) {
+      return d.keys().hasOnly(['h', 'n', 's', 'c', 'l', 'st', 'g', 'v', 'k', 'pl', 't'])
+        && d.keys().hasAll(['h', 'n', 's', 'c', 'l', 'st', 'g', 'v', 'k', 'pl', 't'])
+        && d.h is string && isId(d.h) && isName(d.n)
+        && d.s is int && d.s >= 1 && d.s <= 999999
+        && d.c in [3, 9] && d.l in [0, 1, 2] && d.st in [0, 1]
+        && d.g is int && d.g >= 0 && d.g <= 9999
+        && d.v is string && (d.v == '' || isId(d.v))
+        && d.k is int && d.k >= 1 && d.k <= 6
+        && d.pl is list && d.pl.size() <= 6
+        && d.t == request.time;
+    }
+
+    // n 이름 · j 들어온 시각 · g 판 번호 · f 끝낸 홀 수 · s 공 상태(JSON 글자)
+    function validPlayer(d) {
+      return d.keys().hasOnly(['n', 'j', 'g', 'f', 's', 't']) && d.keys().hasAll(['n', 'j', 'g', 'f', 's', 't'])
+        && isName(d.n) && d.j is int && d.j >= 0
+        && d.g is int && d.g >= 0 && d.g <= 9999
+        && d.f is int && d.f >= 0 && d.f <= 9
+        && d.s is string && d.s.size() <= 500
+        && d.t == request.time;
+    }
+
     function validScore(board, d) {
       return d.keys().hasOnly(['n', 'd', 't', 'h', 'lv', 's'])
         && d.keys().hasAll(['n', 'd', 't', 'h', 'lv', 's'])
-        && d.n is string && d.n.size() >= 1 && d.n.size() <= 12
+        && isName(d.n)
         && d.d is int && d.t is int && d.h is int && d.lv is int && d.s is int
         && d.h in [3, 9]
         && d.lv in [0, 1, 2]
