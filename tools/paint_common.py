@@ -4,7 +4,7 @@ def lum(a): return (a[..., :3] @ [.3, .59, .11])[..., None] / 255
 def hairs(lo, mid, hi, shine, gain=1.25):
     def h(a): return tone(a, lo, mid, hi, gain)
     def g(a):   # 머릿결 광택: VRoid가 따로 담은 빛 그림을 머리카락 그림에 합침
-        r = h(a); im = next(q for q in J['images'] if q.get('name') == '_17'); k = np.clip(np.asarray(Image.open(io.BytesIO(view(im['bufferView']))).convert('RGB').resize((a.shape[1], a.shape[0]))).astype(float).mean(-1, keepdims=True) / 255 * 1.1, 0, .85); r[..., :3] = r[..., :3] * (1 - k) + hexc(shine) * k; return r
+        r = h(a); im = J['images'][J['textures'][next(m['emissiveTexture']['index'] for m in J['materials'] if 'Hair_00_HAIR' in m['name'] and 'emissiveTexture' in m)]['source']]; k = np.clip(np.asarray(Image.open(io.BytesIO(view(im['bufferView']))).convert('RGB').resize((a.shape[1], a.shape[0]))).astype(float).mean(-1, keepdims=True) / 255 * 1.1, 0, .85); r[..., :3] = r[..., :3] * (1 - k) + hexc(shine) * k; return r
     return h, g
 def eyes(lo, mid, hi, gain=1.12):
     def f(a): s = a[..., :3].max(-1) - a[..., :3].min(-1); m = np.clip((s - 14) / 40, 0, 1)[..., None]; b = tone(a.copy(), lo, mid, hi, gain); a[..., :3] = a[..., :3] * (1 - m) + b[..., :3] * m; return a

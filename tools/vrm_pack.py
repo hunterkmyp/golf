@@ -103,6 +103,11 @@ def tuck(top='Tops', low='Bottoms', waist=1.105, start=1.215, cut=1.05, w=.094, 
     S, _ = take(part(low)); hit = np.where(body & (y < waist + .03))[0]
     for i in hit: k = np.argmin(((S['POSITION'] - P[i]) ** 2).sum(1)); A['JOINTS_0'][i] = S['JOINTS_0'][k]; A['WEIGHTS_0'][i] = S['WEIGHTS_0'][k]
     A['POSITION'] = P; n = smooth(P, I); A['NORMAL'][body] = n[body]; give(p, A, I)
+def cuffs(x0=.40, x1=.518, top='Tops'):   # 긴 소매 끝이 손을 덮지 않게 손목 앞에서 끝내고 아래팔에만 붙임
+    p = part(top); A, I = take(p); P = A['POSITION']; m = abs(P[:, 0]); e = m.max(); f = m > x0; sk = next(n['skin'] for n in J['nodes'] if n.get('mesh') is not None and any(q is p for q in J['meshes'][n['mesh']]['primitives'])); jn = J['skins'][sk]['joints']; H = VRM['humanoid']['humanBones']
+    P[f, 0] = np.sign(P[f, 0]) * (x0 + (m[f] - x0) * (x1 - x0) / (e - x0))
+    for s, b in ((1, 'leftLowerArm'), (-1, 'rightLowerArm')): g = f & (P[:, 0] * s > 0); A['JOINTS_0'][g] = 0; A['JOINTS_0'][g, 0] = jn.index(H[b]['node']); A['WEIGHTS_0'][g] = 0; A['WEIGHTS_0'][g, 0] = 1 if A['WEIGHTS_0'].dtype.kind == 'f' else np.iinfo(A['WEIGHTS_0'].dtype).max
+    give(p, A, I)
 if 'SHAPE' in globals(): SHAPE()
 for m in J['meshes']:
     for p in m['primitives']:

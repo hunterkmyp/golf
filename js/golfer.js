@@ -69,6 +69,8 @@ const CAST = [
     shirt(g, w, h) { fill(g, w, h, '#2f3442'); g.fillStyle = '#1f8a92'; g.beginPath(); g.moveTo(0, 190); g.lineTo(256, 270); g.lineTo(512, 190); g.lineTo(768, 270); g.lineTo(1024, 190); g.lineTo(1024, 0); g.lineTo(0, 0); g.fill(); g.strokeStyle = '#f0a53c'; g.lineWidth = 9; g.beginPath(); g.moveTo(0, 194); g.lineTo(256, 274); g.lineTo(512, 194); g.lineTo(768, 274); g.lineTo(1024, 194); g.stroke(); placket(g, '#1f8a92', '#125d63'); }, sleeve(g, w, h) { fill(g, w, h, '#1f8a92'); g.fillStyle = '#f0a53c'; g.fillRect(0, 10, w, 12); },
     skirt(g, w, h) { fill(g, w, h, '#2f3442'); g.fillStyle = '#f0a53c'; g.fillRect(0, h - 34, w, 10); }, legs: [[0, .4, '#232733'], [.4, .415, '#f0a53c'], [.415, 1, '#232733']] },
 ];
+/* 새 네 명(예비 모델은 앞 네 명의 옷 모양을 빌려 씀) */
+for (const [k, name, sub, hair, eye] of [[2, '하늘', '갈매기 해안', ['#8a5a17', '#dcae48', '#fff0b0'], ['#0c3a66', '#4fb4ea']], [3, '별이', '붉은 협곡', ['#8f3560', '#e288ac', '#ffd9e6'], ['#33145c', '#8a63d2']], [0, '이슬', '솔바람 고원', ['#1c6a5a', '#62c3a4', '#d6ffee'], ['#0b4540', '#2eb096']], [1, '가람', '단풍 호수', ['#0c0d16', '#2b2e44', '#8c95bd'], ['#3b0810', '#bf3445']]]) CAST.push(Object.assign({}, CAST[k], { name, sub, hair, eye }));
 
 /* ── 머리: 둥근 머리통에 갸름한 턱. a 둘레각(0 앞), f 위에서 아래 0..π ── */
 function skull(a, f, m) {
