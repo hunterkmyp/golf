@@ -1,0 +1,27 @@
+rules_version = '2';
+// 바람골 골프 온라인 순위 (golf-70cfb)
+// 읽기: 누구나(한 번에 20건 이하) · 쓰기: 새 기록 추가만 · 고치기/지우기 불가
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /rk/{board}/s/{id} {
+      allow get: if true;
+      allow list: if request.query.limit <= 20;
+      allow create: if validScore(board, request.resource.data);
+      allow update, delete: if false;
+    }
+
+    function validScore(board, d) {
+      return d.keys().hasOnly(['n', 'd', 't', 'h', 'lv', 's'])
+        && d.keys().hasAll(['n', 'd', 't', 'h', 'lv', 's'])
+        && d.n is string && d.n.size() >= 1 && d.n.size() <= 12
+        && d.d is int && d.t is int && d.h is int && d.lv is int && d.s is int
+        && d.h in [3, 9]
+        && d.lv in [0, 1, 2]
+        && d.s >= 0 && d.s <= 999999
+        && d.t >= d.h && d.t <= d.h * 13
+        && d.t - d.d == d.h * 4
+        && (board == string(d.h) + '-' + string(d.lv)
+          || (d.h == 3 && board.matches('^day[0-9]{6}-[012]$') && board[10:11] == string(d.lv)));
+    }
+  }
+}

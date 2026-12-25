@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="theme-color" content="#1d3a2c">
+<title>바람골 골프</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<canvas id="view"></canvas>
+<div id="pinTag"><b></b><i></i></div>
+<div id="hud" hidden>
+  <section id="card" class="paper"><div class="hn"><b id="hNo"></b><span id="hPar"></span></div><dl><div><dt>타수</dt><dd id="hStroke"></dd></div><div><dt>합계</dt><dd id="hTotal"></dd></div><div><dt>놓인 곳</dt><dd id="hLie"></dd></div></dl></section>
+  <section id="right"><div id="tools"><button id="bView" class="paper sq" aria-label="코스 둘러보기"><svg viewBox="0 0 24 24"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button><button id="bMenu" class="paper sq" aria-label="메뉴"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button></div>
+    <div id="mapBox" class="paper"><canvas id="map"></canvas></div>
+    <div id="wind" class="paper"><svg viewBox="0 0 40 40"><path id="wArrow" d="M20 4 L29 34 L20 28 L11 34 Z"/></svg><span><b id="wV"></b>m/s</span></div></section>
+  <div id="toast" role="status"></div>
+  <section id="deck">
+    <div id="clubBox" class="paper"><button id="cPrev" aria-label="더 긴 클럽">‹</button><button id="cNow"><b></b><span></span></button><button id="cNext" aria-label="더 짧은 클럽">›</button></div>
+    <button id="spin" class="paper" aria-label="공 맞히는 곳"><i></i></button>
+    <div id="meterBox" class="paper"><div id="meterTop"><span id="mHint"></span><b id="mDist"></b></div><canvas id="meter"></canvas></div>
+    <button id="shot"><span>스윙</span></button>
+  </section>
+  <section id="fly" class="paper" hidden><b></b><span></span></section>
+  <section id="tour" class="paper" hidden><button data-f="tee">티</button><button data-f="ball">내 공</button><button data-f="green">그린</button><button data-f="back" class="go">돌아가기</button></section>
+</div>
+<div id="layer" hidden></div>
+<script src="vendor/three.js"></script>
+<script src="js/core.js"></script>
+<script src="js/sound.js"></script>
+<script src="js/world.js"></script>
+<script src="js/rank.js"></script>
+<script src="js/game.js"></script>
+</body>
+</html>

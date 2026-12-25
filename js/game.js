@@ -1,0 +1,239 @@
+/* game.js — 진행 · 조작 · 화면 표시 */
+(function () {
+'use strict';
+const C = GolfCore, S = GolfSound, { clamp, lerp } = C, $ = id => document.getElementById(id), TAU = Math.PI * 2;
+const touch = matchMedia('(pointer:coarse)').matches, V = new THREE.Vector3(), V2 = new THREE.Vector3();
+/* ── 저장 ── */
+const store = { get(k, d) { try { const v = JSON.parse(localStorage.getItem('game.golf.' + k)); return v == null ? d : v; } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem('game.golf.' + k, JSON.stringify(v)); } catch (e) {} }, del(k) { try { localStorage.removeItem('game.golf.' + k); } catch (e) {} } };
+const opt = Object.assign({ level: 1, vol: .8, gfx: touch ? 0 : 1, full: 1 }, store.get('opt', {}));   // level 0 쉬움 · 1 보통 · 2 프로
+S.vol(opt.vol);
+let W;
+try { W = new GolfWorld($('view'), !opt.gfx); } catch (e) { $('layer').hidden = false; $('layer').innerHTML = '<div class="sheet"><header><h2>3D 화면을 열 수 없어요</h2></header><main>이 기기의 브라우저가 WebGL 2를 지원하지 않거나 꺼 두었어요. 크롬이나 엣지 최신판에서 다시 열어 주세요.</main></div>'; throw e; }
+
+const G = { state: 'title', round: null, ix: 0, scores: [], hole: null, pos: { x: 0, z: 0 }, ball: null, strokes: 0, putts: 0, aim: 0, club: 0, range: 12, curve: 0, spin: 0, m: null, cam: 'address', path: [], prev: null, stats: null, t: 0, wait: 0, orbit: { x: 0, z: 0, yaw: 0, pitch: .7, d: 120 } };
+const wrap = a => { while (a > Math.PI) a -= TAU; while (a < -Math.PI) a += TAU; return a; };
+const pinD = () => Math.hypot(G.hole.pin.x - G.pos.x, G.hole.pin.z - G.pos.z), club = () => C.CLUBS[G.club], lie = () => G.hole.surface(G.pos.x, G.pos.z);
+const diffText = d => d === 0 ? 'E' : d > 0 ? '+' + d : '' + d;
+const sumDiff = () => G.scores.reduce((a, s, i) => a + s - G.round.pars[i], 0);
+
+/* ── 라운드 ── */
+function start(seed, holes, mode) { G.round = C.makeRound(seed, holes); G.round.mode = mode; G.round.level = opt.level; G.ix = 0; G.scores = []; G.stats = { long: 0, putts: 0, gir: 0, fw: 0, fwN: 0 }; loadHole(); }
+function loadHole(save) {
+  const r = G.round; closeLayer(); G.hole = C.makeHole(r.seeds[G.ix], r.pars[G.ix], r.theme); W.setHole(G.hole); G.strokes = 0; G.putts = 0; G.pos = { x: G.hole.tee.x, z: G.hole.tee.z };
+  if (save && save.pos) { G.strokes = save.strokes; G.putts = save.putts; G.pos = save.pos; }
+  $('hud').hidden = false; drawMap(); ready(true); S.wind(G.hole.wind.v);
+  if (!save || !save.strokes) { intro(); const w = G.hole.wind.v; toast(`${G.ix + 1}번 홀 · 파 ${G.hole.par} · ${G.hole.L}m` + (w > 4 ? ' · 바람이 셉니다' : ''), 2600); } saveRound();
+}
+function saveRound() { const r = G.round; if (!r) return; store.set('save', { seed: r.seed, n: r.pars.length, mode: r.mode, level: r.level, ix: G.ix, scores: G.scores, stats: G.stats, strokes: G.strokes, putts: G.putts, pos: G.pos }); }
+function resume() { const s = store.get('save'); if (!s) return; G.round = C.makeRound(s.seed, s.n); G.round.mode = s.mode; G.round.level = s.level; G.ix = s.ix; G.scores = s.scores; G.stats = s.stats; loadHole(s); }
+function intro() { G.state = 'intro'; G.introT = 0; }
+/* 공이 멈추고 다음 샷 준비 */
+function ready(snap) {
+  G.state = 'aim'; G.cam = 'address'; G.ball = null; G.m = null; G.curve = 0; G.spin = 0; setClub(C.recommend(G.hole, G.pos), true); aimDefault(); W.golfer.g.visible = true; W.golfer.lag = false; W.trail.set([]); G.snap = !!snap; layout(); hud(); preview();
+}
+function aimDefault() { const h = G.hole, c = club(), d = pinD(); let T = h.pin; if (!c.putter && d > c.carry * 1.15) { const q = h.near(G.pos.x, G.pos.z); T = h.at(Math.min(h.len, q[1] + c.carry * 1.05)); } G.aim = Math.atan2(T.x - G.pos.x, -(T.z - G.pos.z)); G.pull = Math.hypot(T.x - G.pos.x, T.z - G.pos.z); }
+function setClub(i, auto) { i = clamp(i, 0, C.CLUBS.length - 1); if (i === 0 && lie() !== 'tee') i = 1; if (!auto && i === G.club) return; G.club = i; G.range = C.rangeFor(pinD()); W.golfer.setClub(club().id); if (!auto) S.tick(); preview(); hud(); }
+/* 표시용 100% 거리(지금 놓인 곳 기준) */
+function fullDist() { const c = club(); if (c.putter) return G.range; const l = C.LIE[lie()] || C.LIE.deep, p = c.id === 'SW' && lie() === 'bunker' ? .9 : l.p; return Math.round(c.carry * p); }
+const place = () => { const y = G.hole.height(G.pos.x, G.pos.z); W.golfer.place(G.pos.x, y, G.pos.z, G.aim); };
+/* 예상선: 쉬움 = 바람 · 경사 포함, 보통 = 바람 빼고, 프로 = 방향만 */
+function preview(force) {
+  if (G.state !== 'aim' && G.state !== 'meter' && !force) return; const h = G.hole, c = club(), L = G.round.level, full = fullDist(), d = pinD(); let p = 1;
+  if (G.m && G.m.power) p = G.m.power; else if (c.putter) p = Math.min(1, d / G.range); else if (d < full) p = clamp(d / full, .1, 1);
+  G.want = p; place(); const pts = [], y0 = h.height(G.pos.x, G.pos.z);
+  if (L === 2) { const D = c.putter ? 2 : 14; for (let i = 0; i <= 12; i++) { const x = G.pos.x + Math.sin(G.aim) * D * i / 12, z = G.pos.z - Math.cos(G.aim) * D * i / 12; pts.push([x, h.height(x, z) + .04, z, 1 - i / 12]); } W.aim.set(pts); W.ring.visible = false; return; }
+  const b = C.shoot(h, G.pos, G.aim, c, p, { curve: G.curve, spin: G.spin, range: G.range }), wd = L ? { x: 0, z: 0 } : h.wind; let n = 0;
+  if (c.putter && L) { const D = Math.min(G.range * p, 40); for (let i = 0; i <= 20; i++) { const x = G.pos.x + Math.sin(G.aim) * D * i / 20, z = G.pos.z - Math.cos(G.aim) * D * i / 20; pts.push([x, h.height(x, z) + .03, z, .9 - .5 * i / 20]); } W.aim.set(pts); W.ring.visible = false; return; }
+  while (b.mode !== 'stop' && b.mode !== 'in' && n++ < 3000 && !(b.landed && !c.putter)) { C.step(b, h, wd, null, false); if (n % (c.putter ? 14 : 10) === 0 && pts.length < 88) pts.push([b.x, b.y + .02, b.z, .85]); }
+  pts.forEach((q, i) => { q[3] = .9 * (1 - .55 * i / pts.length); }); W.aim.set(pts); const e = pts[pts.length - 1]; if (e && !c.putter) { W.ring.visible = true; W.ring.position.set(b.x, h.height(b.x, b.z) + .25, b.z); G.land = { x: b.x, z: b.z }; } else W.ring.visible = false;
+}
+
+/* ── 스윙: 누르기 → 힘 → 임팩트 ── */
+function press() {
+  if (G.state === 'intro') { G.state = 'aim'; G.snap = true; layout(); return; }
+  if (G.state === 'aim') { if (G.cam === 'tour') return tour(false); G.state = 'meter'; G.m = { v: 0, dir: 1, power: 0 }; W.golfer.lag = false; hint(); return; }
+  if (G.state !== 'meter') return; const m = G.m;
+  if (!m.power) { if (m.v < .04) return; m.power = m.v; m.dir = -1; m.top = m.v; W.golfer.lag = true; S.tick(); hint(); preview(); if (G.round.level === 0) m.auto = true; return; }
+  if (!m.done) impact(Math.abs(m.v) < .05 ? 0 : clamp(-Math.sign(m.v) * (Math.abs(m.v) - .05) / .11, -1, 1));                    // 0 이 정확, + 는 늦음
+}
+const SPD = () => club().putter ? .82 : 1.02;
+function tickMeter(dt) {
+  const m = G.m; if (!m) return; m.v += m.dir * SPD() * (m.dir < 0 ? .92 : 1) * dt * (G.round.level === 2 ? 1.2 : 1);
+  if (m.dir > 0) { if (m.v >= 1.06) { m.v = 1.06; m.dir = -1; m.over = true; } W.golfer.pose(-clamp(m.v, 0, 1), club().putter ? clamp(m.v, .2, 1) : 1); }
+  else if (!m.power) { if (m.v <= 0) { G.state = 'aim'; G.m = null; W.golfer.pose(0); hint(); preview(); return; } W.golfer.pose(-clamp(m.v, 0, 1)); }
+  else { const q = clamp(m.v / m.top, 0, 1), e = Math.pow(q, .55); W.golfer.pose(-e * m.top * (club().putter ? 1 : 1)); if (!m.sw && q < .3) { m.sw = true; if (!club().putter) S.swing(); } if (m.auto && m.v <= 0) return impact(0); if (m.v <= -.16) return impact(1); }
+}
+function impact(err) {
+  const m = G.m, c = club(), h = G.hole, p = clamp(m.power, 0, 1.05), sf = lie(); m.done = true; const sc = G.round.level === 2 ? 1.25 : .85;
+  G.err = err; G.prev = { x: G.pos.x, z: G.pos.z, sf }; const b = G.ball = C.shoot(h, G.pos, G.aim, c, p, { err: err * sc, curve: G.curve, spin: G.spin, range: G.range }); b.p = p;
+  G.strokes++; if (c.putter) G.putts++; G.state = 'fly'; G.cam = c.putter ? 'putt' : 'follow'; G.path = [[G.pos.x, G.pos.z]]; G.trail = []; G.acc = 0; G.swingT = 0; G.carry = 0; G.camT = 0; G.pw = m.top;
+  if (c.putter) S.putt(p); else if (sf === 'bunker') { S.sand(1); W.burst(b.x, b.y, b.z, 'sand'); } else if (G.club < 3) S.wood(.55 + .45 * p); else { S.iron(.5 + .5 * p); if (sf !== 'tee') W.burst(b.x, b.y, b.z, 'turf'); }
+  if (!c.putter) toast(err === 0 ? '정확한 임팩트' : err < 0 ? '빠른 임팩트 · 왼쪽' : '늦은 임팩트 · 오른쪽', 1300); W.aim.set([]); W.ring.visible = false; layout(); hud(); if (navigator.vibrate) try { navigator.vibrate(12); } catch (e) {}
+}
+function ev(k, v, sf) { const b = G.ball; if (k === 'bounce') { if (v > 2) S.bounce(Math.min(1, v / 18)); if (sf === 'bunker') { W.burst(b.x, b.y, b.z, 'sand'); S.sand(.4); } } else if (k === 'water') { S.splash(); W.burst(b.x, .05, b.z, 'splash'); } else if (k === 'trunk') { S.trunk(); toast('나무에 맞았어요', 1100); } else if (k === 'leaf') { S.leaf(); W.burst(b.x, b.y, b.z, 'leaf'); } else if (k === 'pin') { S.pin(); toast('깃대를 맞혔어요!', 1200); } else if (k === 'lip') { S.lip(); toast('컵을 돌아 나왔어요', 1300); } else if (k === 'in') { S.cup(); W.burst(b.x, b.y + .15, b.z, 'cup'); } }
+function tickBall(dt) {
+  const b = G.ball; G.acc += dt; G.swingT += dt; W.golfer.lag = false; const put = club().putter; W.golfer.pose(Math.min(1, G.swingT / (put ? .5 : .62)) * (put ? .8 : 1), put ? .3 + .7 * b.p : .55 + .45 * b.p);
+  while (G.acc >= C.DT && b.mode !== 'stop' && b.mode !== 'in') { C.step(b, G.hole, G.hole.wind, ev, true); G.acc -= C.DT; G.k = (G.k || 0) + 1; if (G.k % 6 === 0) { G.path.push([b.x, b.z]); if (!put) { G.trail.push([b.x, b.y, b.z]); } } }
+  if (!put) { const n = G.trail.length, q = G.trail.slice(-255); q.forEach((p, i) => { p[3] = Math.min(1, i / 60 + .08); }); W.trail.set(q); }
+  G.carry = Math.hypot(b.x - G.prev.x, b.z - G.prev.z); const f = $('fly'); f.firstElementChild.textContent = G.carry < 10 ? G.carry.toFixed(1) + 'm' : Math.round(G.carry) + 'm'; f.lastElementChild.textContent = b.mode === 'fly' && !put ? `높이 ${Math.max(0, b.y - b.y0).toFixed(0)}m` : `핀까지 ${dist(Math.hypot(b.x - G.hole.pin.x, b.z - G.hole.pin.z))}`;
+  if (b.mode === 'stop' || b.mode === 'in') { G.state = 'rest'; G.wait = b.mode === 'in' ? 1.5 : b.end === 'rest' ? .9 : 1.5; afterShot(); }
+}
+const dist = d => d < 10 ? d.toFixed(1) + 'm' : Math.round(d) + 'm';
+function afterShot() {
+  const b = G.ball, h = G.hole; G.next = null;
+  if (b.mode === 'in') { G.next = finish; return; }
+  if (b.end === 'water') { G.strokes++; G.pos = C.dropPoint(h, G.path, G.prev); toast('물에 빠졌어요 · 벌타 1', 1900); S.bad(); }
+  else if (b.end === 'ob') { G.strokes++; toast('코스 밖(OB) · 벌타 1, 제자리에서 다시', 2100); S.bad(); }
+  else { const from = G.prev.sf, sf = h.surface(b.x, b.z); G.pos = { x: b.x, z: b.z }; if (from === 'tee' && h.par > 3) { G.stats.fwN++; if (sf === 'fairway' || sf === 'green') G.stats.fw++; } if (from === 'tee' && h.par > 3) G.stats.long = Math.max(G.stats.long, Math.round(G.carry));
+    if (sf === 'green' && from !== 'green') { if (G.strokes <= h.par - 2) G.stats.gir++; const d = pinD(); toast(d < 3 ? `핀에 붙였어요 · ${dist(d)}` : `그린에 올렸어요 · ${dist(d)}`, 1500); if (d < 3) S.clap(50); } }
+  saveRound(); G.next = G.strokes >= h.par + 8 ? finish : () => ready();
+}
+const NAMES = { '-3': '앨버트로스', '-2': '이글', '-1': '버디', 0: '파', 1: '보기', 2: '더블 보기', 3: '트리플 보기' };
+const mark = d => d <= -2 ? 'b2' : d === -1 ? 'b1' : d === 0 ? '' : d === 1 ? 'o1' : 'o2';
+function finish() {
+  const h = G.hole, inn = G.ball && G.ball.mode === 'in', max = h.par + 8, n = inn ? Math.min(G.strokes, max) : max, d = n - h.par, putts = G.putts; G.scores[G.ix] = n; G.stats.putts += G.putts; G.state = 'done'; const last = G.ix === G.round.pars.length - 1; const t = !inn ? '여기까지' : n === 1 ? '홀인원!' : NAMES[d] || diffText(d);
+  if (d < 0 || n === 1) { S.good(); S.clap(110); } else if (d <= 1) S.clap(30);
+  if (last) record(); else { G.ix++; G.strokes = 0; G.putts = 0; const nh = G.pos; G.pos = null; saveNext(); G.ix--; G.pos = nh; }
+  layout(); open(`<header><h2>${G.ix + 1}번 홀</h2><p>파 ${h.par} · ${h.L}m · 퍼트 ${putts}번</p></header><main><div class="big"><span class="m ${mark(d)}" style="color:${d < 0 ? 'var(--flag)' : 'var(--ink)'}">${n}</span><div><b>${t}</b><span>${inn ? '' : '파보다 8타 많으면 그 홀은 끝나요 · '}합계 ${diffText(sumDiff())}</span></div></div>${cardHtml()}<div class="btns"><button class="btn main" data-a="${last ? 'result' : 'next'}">${last ? '결과 보기' : '다음 홀'}</button></div></main>`);
+}
+function saveNext() { const r = G.round; store.set('save', { seed: r.seed, n: r.pars.length, mode: r.mode, level: r.level, ix: G.ix, scores: G.scores, stats: G.stats, strokes: 0, putts: 0, pos: null }); }
+function record() { G.sent = false; store.del('save'); const r = G.round, d = sumDiff(), L = store.get('rec', []), e = { d, t: G.scores.reduce((a, b) => a + b, 0), n: r.pars.length, seed: r.seed, lv: r.level, mode: r.mode, day: today() }; L.push(e); const same = L.filter(x => x.n === e.n && x.lv === e.lv); G.newBest = same.length > 1 && same.every(x => x === e || x.d > e.d); L.sort((a, b) => a.d - b.d); store.set('rec', L.slice(0, 60)); }
+function result() { const r = G.round, d = sumDiff(), s = G.stats; open(`<header><h2>${C.THEMES[r.theme].name}</h2><p>코스 번호 ${r.seed} · ${LV[r.level]}</p></header><main><div class="big"><div><b style="font-size:46px">${diffText(d)}</b><span>${G.scores.reduce((a, b) => a + b, 0)}타${G.newBest ? ' · 내 최고 기록!' : ''}</span></div></div>${cardHtml()}<p class="note">가장 긴 티샷 ${s.long}m · 퍼트 ${s.putts}번 · 페어웨이 안착 ${s.fw}/${s.fwN} · 제때 그린에 올린 홀 ${s.gir}/${r.pars.length}</p>${rankBox()}<div class="btns"><button class="btn" data-a="again">같은 코스 다시</button><button class="btn main" data-a="title">처음으로</button></div></main>`); if (d <= 0) S.good(); loadRank(curBoard()); }
+function cardHtml() { const p = G.round.pars, row = (t, f, s, c) => `<tr class="${c || ''}"><th>${t}</th>${p.map(f).join('')}<td class="sum">${s}</td></tr>`; return `<div class="scroll"><table>${row('홀', (x, i) => `<td>${i + 1}</td>`, '합')}${row('파', x => `<td>${x}</td>`, p.reduce((a, b) => a + b))}${row('타수', (x, i) => { const s = G.scores[i]; return `<td>${s ? `<span class="m ${mark(s - x)}">${s}</span>` : ''}</td>`; }, G.scores.reduce((a, b) => a + b, 0) || '', 'sc')}</table></div>`; }
+
+/* ── 표시 ── */
+const LV = ['쉬움', '보통', '프로']; let toastT;
+function toast(t, ms) { const e = $('toast'); e.textContent = t; e.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => e.classList.remove('on'), ms || 1500); }
+function layout() { const st = G.state, tourOn = G.cam === 'tour'; $('deck').classList.toggle('off', !(st === 'aim' || st === 'meter') || tourOn); $('fly').hidden = st !== 'fly' && st !== 'rest'; $('tour').hidden = !tourOn; $('bView').classList.toggle('on', tourOn); }
+function hud() {
+  if (!G.round || !G.hole) return; const c = club(), d = pinD(), l = lie(); $('hNo').textContent = `${G.ix + 1}번 홀`; $('hPar').textContent = `파 ${G.hole.par} · ${G.hole.L}m`; $('hStroke').textContent = G.strokes; $('hTotal').textContent = diffText(sumDiff()); const f = C.LIE[l]; $('hLie').textContent = f ? f.n : '';
+  $('wV').textContent = G.hole.wind.v.toFixed(1); const n = $('cNow'); n.firstElementChild.textContent = c.name.length > 5 ? c.id.replace('I', '번 아이언').replace('4H', '하이브리드').replace('PW', '피칭').replace('SW', '샌드') : c.name; n.lastElementChild.textContent = c.putter ? `최대 ${G.range}m` : `${fullDist()}m`;
+  $('spin').classList.toggle('off', !!c.putter); const i = $('spin').firstElementChild; i.style.transform = `translate(${-G.curve * 17}px,${G.spin * 17}px)`; hint();
+}
+function hint() { const m = G.m, h = $('mHint'), b = $('shot').firstElementChild; if (!m) { h.textContent = touch ? '화면을 밀어 조준 · 단추로 스윙' : '끌거나 ← → 조준 · Space 스윙'; b.textContent = club().putter ? '퍼트' : '스윙'; } else if (!m.power) { h.textContent = '원하는 힘에서 누르기'; b.textContent = '힘'; } else { h.textContent = m.auto ? '' : '흰 칸에서 누르기'; b.textContent = '임팩트'; } const full = fullDist(), p = m ? (m.power || Math.max(0, m.v)) : G.want || 1; $('mDist').textContent = dist(full * Math.min(p, 1.05)); }
+const mc = $('meter'), mg = mc.getContext('2d'), mp = $('map'), pg = mp.getContext('2d'); let mapBg, mapK;
+function drawMeter() {
+  const r = Math.min(devicePixelRatio || 1, 2), w = mc.clientWidth, h = mc.clientHeight; if (!w) return; if (mc.width !== Math.round(w * r) || mc.height !== Math.round(h * r)) { mc.width = Math.round(w * r); mc.height = Math.round(h * r); } const g = mg; g.setTransform(r, 0, 0, r, 0, 0); g.clearRect(0, 0, w, h);
+  const X = v => w * (.16 + v * .79), y = 3, bh = h - 21, full = fullDist(), m = G.m; g.fillStyle = '#d9d0b4'; g.fillRect(0, y, w, bh); g.fillStyle = '#c3b893'; g.fillRect(0, y, X(0), bh);
+  const v = m ? m.v : 0, pw = m && m.power; if (m) { g.fillStyle = pw ? '#8fae7e' : '#2f6b46'; g.fillRect(X(0), y, X(pw || Math.max(0, v)) - X(0), bh); }
+  if (G.round && G.round.level > 0) { g.fillStyle = '#fff'; g.fillRect(X(-.05), y, X(.05) - X(-.05), bh); }
+  g.fillStyle = '#5d6a5c'; g.font = '13px "Malgun Gothic",sans-serif'; g.textAlign = 'center'; for (let i = 1; i <= 4; i++) { const x = X(i / 4); g.fillRect(x - .5, y + bh - 7, 1, 7); g.fillText(Math.round(full * i / 4 * 10) / 10 >= 10 ? Math.round(full * i / 4) : +(full * i / 4).toFixed(1), x, h - 3); }
+  const d = pinD() / full; if (d <= 1.04) { const x = X(d); g.fillStyle = '#d2402a'; g.fillRect(x - 1, y, 2, bh); g.beginPath(); g.moveTo(x, y); g.lineTo(x + 12, y + 5); g.lineTo(x, y + 10); g.fill(); }
+  if (m) { g.fillStyle = '#1c2f25'; g.fillRect(X(v) - 2, 0, 4, bh + 6); }
+}
+function drawMap() {
+  const h = G.hole, l = h.line; let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; l.forEach(p => { x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); z0 = Math.min(z0, p[1]); z1 = Math.max(z1, p[1]); }); x0 -= 42; x1 += 42; z0 -= 30; z1 += 20; const small = innerHeight < 480, maxH = small ? 108 : innerWidth < 760 ? 190 : Math.min(290, innerHeight * .36), maxW = small ? 96 : innerWidth < 760 ? 104 : 150, k = Math.min(maxH / (z1 - z0), maxW / (x1 - x0)), w = Math.round((x1 - x0) * k), H = Math.round((z1 - z0) * k), r = 2;
+  mapK = { x0, z0, k, w, H }; mp.width = w * r; mp.height = H * r; mp.style.width = w + 'px'; mp.style.height = H + 'px'; mapBg = document.createElement('canvas'); mapBg.width = w * r; mapBg.height = H * r; const g = mapBg.getContext('2d'), im = g.createImageData(w * r, H * r), K = GolfLook[C.THEMES[h.theme].id], hex = c => [c >> 16, c >> 8 & 255, c & 255], cc = { water: [70, 122, 142], green: [160, 205, 116], bunker: [240, 228, 190], fairway: hex(K.fw), tee: hex(K.fw), rough: hex(K.ro), deep: hex(K.dp).map(v => v * .88), ob: hex(K.dp).map(v => v * .6) };
+  for (let j = 0; j < H * r; j++) for (let i = 0; i < w * r; i++) { const c = cc[h.surface(x0 + i / r / k, z0 + j / r / k)], o = (j * w * r + i) * 4; im.data[o] = c[0]; im.data[o + 1] = c[1]; im.data[o + 2] = c[2]; im.data[o + 3] = 255; } g.putImageData(im, 0, 0); g.fillStyle = '#0003'; h.trees.forEach(t => { g.beginPath(); g.arc((t.x - x0) * k * r, (t.z - z0) * k * r, 2.6 * k * r, 0, TAU); g.fill(); });
+}
+function tickMap() { if (!mapK) return; const g = pg, M = mapK, r = 2, h = G.hole, P = (x, z) => [(x - M.x0) * M.k * r, (z - M.z0) * M.k * r]; g.drawImage(mapBg, 0, 0); const b = G.ball && G.state !== 'aim' && G.state !== 'meter' ? G.ball : G.pos; if (!b) return; const q = P(b.x, b.z), p = P(h.pin.x, h.pin.z);
+  if (G.state === 'aim' || G.state === 'meter') { const d = Math.min(fullDist(), 230), e = P(b.x + Math.sin(G.aim) * d, b.z - Math.cos(G.aim) * d); g.strokeStyle = '#fff'; g.lineWidth = 3; g.setLineDash([8, 6]); g.beginPath(); g.moveTo(...q); g.lineTo(...e); g.stroke(); g.setLineDash([]); g.lineWidth = 3; g.beginPath(); g.arc(e[0], e[1], 7, 0, TAU); g.stroke(); }
+  g.strokeStyle = '#1c2f25'; g.lineWidth = 3; g.beginPath(); g.moveTo(...p); g.lineTo(p[0], p[1] - 20); g.stroke(); g.fillStyle = '#d2402a'; g.beginPath(); g.moveTo(p[0], p[1] - 21); g.lineTo(p[0] + 13, p[1] - 15); g.lineTo(p[0], p[1] - 9); g.fill(); g.fillStyle = '#fff'; g.strokeStyle = '#1c2f25'; g.beginPath(); g.arc(q[0], q[1], 6, 0, TAU); g.fill(); g.stroke(); }
+function pinTag() { const e = $('pinTag'), h = G.hole, show = h && G.round && $('layer').hidden && G.state !== 'title' && (G.state !== 'intro'); if (!show) { e.style.opacity = 0; return; } const d3 = W.cam.position.distanceTo(W.flag.position); V.copy(W.flag.position); V.y += 2.25 * W.flag.scale.x; V.project(W.cam); if (V.z > 1 || Math.abs(V.x) > 1.05 || Math.abs(V.y) > 1 || d3 < 3.5) { e.style.opacity = 0; return; }
+  const b = G.ball && G.state !== 'aim' && G.state !== 'meter' ? G.ball : G.pos, d = Math.hypot(b.x - h.pin.x, b.z - h.pin.z), dy = h.pin.y - h.height(b.x, b.z), hs = d < 25 ? (Math.abs(dy) < .04 ? '' : dy > 0 ? ` ▲${(dy * 100).toFixed(0)}cm` : ` ▼${(-dy * 100).toFixed(0)}cm`) : Math.abs(dy) < 1 ? '' : dy > 0 ? ` ▲${dy.toFixed(0)}m` : ` ▼${(-dy).toFixed(0)}m`; e.firstElementChild.textContent = dist(d) + hs; e.style.opacity = 1; e.style.transform = `translate(${((V.x + 1) / 2 * innerWidth).toFixed(1)}px,${((1 - V.y) / 2 * innerHeight).toFixed(1)}px) translate(-50%,-100%)`; }
+
+/* ── 카메라 ── */
+const look = new THREE.Vector3(), camTo = new THREE.Vector3(), lookTo = new THREE.Vector3();
+function camera(dt) {
+  const h = G.hole, cam = W.cam, port = innerHeight > innerWidth; let k = 1 - Math.exp(-dt * 5), fov = port ? 62 : 48; if (!h) return;
+  if (G.state === 'title') { const t = G.t * .035, s = h.len * (.5 + .42 * Math.sin(t)), p = h.at(s), q = h.at(s + 60), y = Math.max(h.height(p.x, p.z), 0); camTo.set(p.x - p.dz * 16 * Math.cos(t * 1.7), y + 9 + 4 * Math.sin(t * 2.1), p.z + p.dx * 16 * Math.cos(t * 1.7)); lookTo.set(q.x, Math.max(h.height(q.x, q.z), 0) + 4, q.z); k = G.snap ? 1 : 1 - Math.exp(-dt * .8); }
+  else if (G.state === 'intro') { G.introT += dt; const u = clamp(G.introT / 4.6, 0, 1), e = u * u * (3 - 2 * u), s = h.len * (1 - e) - 26, p = h.at(s), f = h.at(Math.min(h.len, s + 45)), y = Math.max(h.height(p.x, p.z), 0); camTo.set(p.x - (s < 0 ? 0 : 0), y + lerp(12, 20, Math.sin(u * 3.14)) - 0, p.z + (s < 0 ? -s : 0)); lookTo.set(f.x, Math.max(0, h.height(f.x, f.z)) + 1, f.z); k = G.introT < .1 ? 1 : 1 - Math.exp(-dt * 6); if (u >= 1) { G.state = 'aim'; G.snap = false; layout(); } }
+  else if (G.cam === 'tour') { const o = G.orbit, r = Math.cos(o.pitch) * o.d; camTo.set(o.x + Math.sin(o.yaw) * r, 0, o.z + Math.cos(o.yaw) * r); const gy = Math.max(0, h.height(o.x, o.z)); camTo.y = Math.max(gy + Math.sin(o.pitch) * o.d, Math.max(0, h.height(camTo.x, camTo.z)) + 1.5); lookTo.set(o.x, gy, o.z); k = 1 - Math.exp(-dt * 7); }
+  else if (G.state === 'aim' || G.state === 'meter') { const put = club().putter, s = Math.sin(G.aim), c = Math.cos(G.aim), d = put ? 3.7 : port ? 5.2 : 5.4, side = put ? .5 : .45, y = h.height(G.pos.x, G.pos.z); camTo.set(G.pos.x - s * d + c * side, 0, G.pos.z + c * d + s * side); camTo.y = Math.max(y + (put ? 1.8 : port ? 1.8 : 2.1), h.height(camTo.x, camTo.z) + .9); const f = put ? clamp(pinD() * .55, 2, 10) : 30, up = h.height(G.pos.x + s * f, G.pos.z - c * f); lookTo.set(G.pos.x + s * f, put ? Math.min(y, up) : lerp(y, Math.max(up, 0), .5) + (port ? 1.2 : -1.4), G.pos.z - c * f); }
+  else { const b = G.ball; if (!b) return; G.camT += dt; const p = G.prev, put = G.cam === 'putt';
+    if (put) { const s = Math.sin(G.aim), c = Math.cos(G.aim), d = 2.6; camTo.set(b.x - s * d + c * .3, 0, b.z + c * d + s * .3); camTo.y = h.height(camTo.x, camTo.z) + 1.35; lookTo.set(b.x + s * .8, b.y, b.z - c * .8); k = 1 - Math.exp(-dt * 3); }
+    else if (G.camT < .75) { camTo.copy(cam.position); lookTo.set(b.x, b.y, b.z); k = 1 - Math.exp(-dt * 9); }
+    else { let vx = b.x - p.x, vz = b.z - p.z; const l = Math.hypot(vx, vz) || 1; vx /= l; vz /= l; const low = b.landed || b.mode !== 'fly', d = low ? 7 : 13; camTo.set(b.x - vx * d + vz * 1.5, 0, b.z - vz * d - vx * 1.5); camTo.y = Math.max(b.y + (low ? 2.6 : 3.4), Math.max(0, h.height(camTo.x, camTo.z)) + 1.6); lookTo.set(b.x, b.y, b.z); k = 1 - Math.exp(-dt * (low ? 2.6 : 3.4)); } }
+  if (G.snap) { k = 1; G.snap = false; } cam.position.lerp(camTo, k); look.lerp(lookTo, Math.min(1, k * 1.6)); const gy = Math.max(.35, h.height(cam.position.x, cam.position.z) + .5); if (cam.position.y < gy) cam.position.y = gy; cam.up.set(0, 1, 0); cam.lookAt(look); if (Math.abs(cam.fov - fov) > .1) { cam.fov = fov; cam.updateProjectionMatrix(); } cam.updateMatrixWorld();
+}
+function tour(on, f) { if (on) { if (G.state === 'intro') G.state = 'aim'; if (G.state !== 'aim') return; G.cam = 'tour'; const h = G.hole, o = G.orbit; if (f === 'tee') { const p = h.at(30); o.x = p.x; o.z = p.z; o.d = 80; } else if (f === 'ball') { o.x = G.pos.x; o.z = G.pos.z; o.d = 45; } else { o.x = h.pin.x; o.z = h.pin.z; o.d = 42; } o.yaw = Math.atan2(G.pos.x - h.pin.x, G.pos.z - h.pin.z); o.pitch = .55; } else { G.cam = 'address'; } layout(); }
+
+/* ── 입력 ── */
+const keys = {}, ptr = new Map(); let pinch = 0;
+const cv = $('view'); cv.addEventListener('pointerdown', e => { ptr.set(e.pointerId, [e.clientX, e.clientY]); pinch = 0; if (G.state === 'intro') press(); try { cv.setPointerCapture(e.pointerId); } catch (x) {} });
+cv.addEventListener('pointermove', e => { const p = ptr.get(e.pointerId); if (!p) return; const dx = e.clientX - p[0], dy = e.clientY - p[1]; p[0] = e.clientX; p[1] = e.clientY; const o = G.orbit;
+  if (G.cam === 'tour' && G.state === 'aim') { if (ptr.size >= 2) { const a = [...ptr.values()], d = Math.hypot(a[0][0] - a[1][0], a[0][1] - a[1][1]); if (pinch) o.d = clamp(o.d * pinch / d, 8, 320); pinch = d; pan(dx / 2, dy / 2); } else if (e.buttons & 2 || e.shiftKey) pan(dx, dy); else { o.yaw -= dx * .006; o.pitch = clamp(o.pitch + dy * .005, .08, 1.45); } return; }
+  if (G.state === 'aim' && ptr.size === 1) { G.aim = wrap(G.aim + dx * (club().putter ? .0011 : .0019)); preview(); } });
+function pan(dx, dy) { const o = G.orbit, k = o.d * .0016, s = Math.sin(o.yaw), c = Math.cos(o.yaw); o.x = clamp(o.x - (c * dx + s * dy) * k, -170, 170); o.z = clamp(o.z + (s * dx - c * dy) * k, G.hole.minZ + 10, G.hole.maxZ - 10); }
+for (const n of ['pointerup', 'pointercancel']) cv.addEventListener(n, e => { ptr.delete(e.pointerId); pinch = 0; }); cv.addEventListener('contextmenu', e => e.preventDefault());
+cv.addEventListener('wheel', e => { e.preventDefault(); if (G.cam === 'tour') G.orbit.d = clamp(G.orbit.d * Math.exp(e.deltaY * .001), 8, 320); else if (G.state === 'aim') setClub(G.club + Math.sign(e.deltaY)); }, { passive: false });
+$('shot').addEventListener('pointerdown', e => { e.preventDefault(); unlock(); press(); });
+const tap = (id, f) => $(id).addEventListener('click', e => { unlock(); e.currentTarget.blur(); f(); });
+tap('cPrev', () => G.state === 'aim' && setClub(G.club - 1)); tap('cNext', () => G.state === 'aim' && setClub(G.club + 1)); tap('cNow', () => G.state === 'aim' && clubMenu()); tap('spin', () => G.state === 'aim' && !club().putter && spinMenu()); tap('bView', () => tour(G.cam !== 'tour')); tap('bMenu', () => pause());
+$('tour').addEventListener('click', e => { const f = e.target.dataset.f; if (f) f === 'back' ? tour(false) : tour(true, f); });
+$('mapBox').addEventListener('pointerdown', e => { if (G.state !== 'aim' || G.cam === 'tour') return; const r = mp.getBoundingClientRect(), M = mapK, x = M.x0 + (e.clientX - r.left) / M.k, z = M.z0 + (e.clientY - r.top) / M.k; if (Math.hypot(x - G.pos.x, z - G.pos.z) < 1) return; G.aim = Math.atan2(x - G.pos.x, -(z - G.pos.z)); S.tick(); preview(); });
+addEventListener('keydown', e => { if (e.target.tagName === 'INPUT') { if (e.key === 'Enter') act(e.target.id === 'nickIn' ? 'send' : 'seedgo'); return; } if (e.ctrlKey || e.altKey || e.metaKey) return; const c = e.code; if (['Space', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Tab'].includes(c) && $('layer').hidden) e.preventDefault(); if (e.repeat) return; keys[c] = 1; unlock();
+  if (c === 'Escape') { if (!$('layer').hidden) { if (G.closable) closeLayer(); } else if (G.cam === 'tour') tour(false); else pause(); return; } if (!$('layer').hidden) { if ((c === 'Space' || c === 'Enter') && e.target.tagName !== 'BUTTON') { const m = document.querySelector('#layer .main'); if (m) { e.preventDefault(); m.click(); } } return; }
+  if (c === 'Space') press(); else if (G.state === 'aim') { if (c === 'ArrowUp' && G.cam !== 'tour') setClub(G.club - 1); else if (c === 'ArrowDown' && G.cam !== 'tour') setClub(G.club + 1); else if (c === 'KeyF') { aimDefault(); preview(); } else if (c === 'KeyV' || c === 'Tab') tour(G.cam !== 'tour'); else if (c === 'KeyQ') { G.curve = clamp(G.curve + .25, -1, 1); hud(); preview(); } else if (c === 'KeyE') { G.curve = clamp(G.curve - .25, -1, 1); hud(); preview(); } } });
+addEventListener('keyup', e => { keys[e.code] = 0; }); addEventListener('blur', () => { for (const k in keys) keys[k] = 0; ptr.clear(); });
+document.addEventListener('visibilitychange', () => { S.mute(document.hidden); last = 0; });
+/* 소리는 첫 입력 뒤에만 켤 수 있음. 폰은 이때 전체화면도 함께 */
+function unlock() { S.init(); S.vol(opt.vol); if (G.hole) S.wind(G.hole.wind.v); if (touch && opt.full && !document.fullscreenElement) { const el = document.documentElement, f = el.requestFullscreen || el.webkitRequestFullscreen; if (f) try { const p = f.call(el, { navigationUI: 'hide' }); p && p.catch && p.catch(() => {}); } catch (e) {} } }
+addEventListener('pointerup', unlock);
+
+/* ── 창 ── */
+function open(html, cls, closable) { const l = $('layer'); l.className = cls || ''; l.innerHTML = `<div class="sheet">${html}</div>`; l.hidden = false; l.scrollTop = 0; G.closable = !!closable; }
+function closeLayer() { $('layer').hidden = true; $('layer').innerHTML = ''; }
+const today = () => { const d = new Date(); return d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate(); };
+function title() {
+  G.state = 'title'; G.round = null; G.ball = null; G.m = null; G.cam = 'address'; $('hud').hidden = true; W.golfer.g.visible = false; W.aim.set([]); W.trail.set([]); W.ring.visible = false; const th = Math.floor(Math.random() * 4); G.hole = C.makeHole(Math.floor(Math.random() * 1e6), 4, th); W.setHole(G.hole); G.snap = true; G.t = Math.random() * 60; titleMenu(); }
+function titleMenu() { const s = store.get('save'), rec = store.get('rec', []), b = n => { const r = rec.find(x => x.n === n && x.lv === opt.level); return r ? `최고 ${diffText(r.d)}` : '기록 없음'; };
+  open(`<header><h1>바람골 골프</h1><p>번호 하나로 만들어지는 아홉 홀</p></header><main class="list">${s ? `<button data-a="resume">이어하기<span>${s.ix + 1}번 홀부터</span></button>` : ''}<button data-a="new9">9홀 라운드<span>${b(9)}</span></button><button data-a="new3">3홀 라운드<span>${b(3)}</span></button><button data-a="daily">오늘의 코스<span>모두 같은 코스 · 3홀</span></button><button data-a="seed">코스 번호 넣기<span>친구와 같은 코스</span></button><button data-a="rank">온라인 순위<span>${LV[opt.level]}</span></button><button data-a="set0">난이도 · 설정<span>${LV[opt.level]}</span></button><button data-a="help0">하는 법<span></span></button></main>`, 'title'); }
+const seg = (k, a) => `<div class="seg">${a.map(([v, t]) => `<button data-o="${k}" data-v="${v}" class="${opt[k] === v ? 'on' : ''}">${t}</button>`).join('')}</div>`;
+let back = null;
+function settings(b) { back = b || back; open(`<header><h2>설정</h2></header><main><div class="opt"><span>난이도</span>${seg('level', [[0, '쉬움'], [1, '보통'], [2, '프로']])}<span>소리</span>${seg('vol', [[0, '끔'], [.35, '작게'], [.8, '보통'], [1.3, '크게']])}<span>화질</span>${seg('gfx', [[0, '가볍게'], [1, '높음']])}${touch ? `<span>전체화면</span>${seg('full', [[0, '끔'], [1, '켬']])}` : ''}</div><p class="note">쉬움: 임팩트 자동, 예상선에 바람과 경사까지 들어감<br>보통: 임팩트를 직접, 예상선에 바람과 경사가 빠짐<br>프로: 게이지가 빠르고 방향만 보임<br>난이도는 새 라운드부터, 화질은 다시 열 때 바뀝니다.</p><div class="btns"><button class="btn main" data-a="back">확인</button></div></main>`); }
+function help(b) { back = b || back; open(`<header><h2>하는 법</h2></header><main><p><b>스윙은 세 번 누르기예요.</b> 한 번 눌러 시작하고, 원하는 힘에서 또 누르고, 막대가 흰 칸으로 돌아왔을 때 마지막으로 누릅니다. 빠르면 왼쪽, 늦으면 오른쪽으로 휩니다.</p><p style="margin:10px 0 14px">게이지의 빨간 깃발은 평지 기준 핀까지의 힘입니다. 오르막과 맞바람은 더 세게, 내리막과 뒷바람은 약하게 치세요. 그린에서는 노란 점이 내리막 쪽으로 흐릅니다.</p>${touch ? '<div class="keys"><b>화면 밀기</b><span>조준</span><b>지도 누르기</b><span>그쪽으로 조준</span><b>눈 단추</b><span>둘러보기 (한 손가락 돌리기, 두 손가락 확대·이동)</span><b>흰 공</b><span>휘기 · 백스핀</span></div>' : '<div class="keys"><b>Space</b><span>스윙 · 힘 · 임팩트</span><b>← → · 끌기</b><span>조준</span><b>↑ ↓ · 휠</b><span>클럽</span><b>Q E</b><span>왼쪽 · 오른쪽으로 휘기</span><b>F</b><span>추천 방향</span><b>V</b><span>코스 둘러보기 (WASD 이동, 휠 확대)</span><b>Esc</b><span>메뉴</span></div>'}<div class="btns"><button class="btn main" data-a="back">확인</button></div></main>`); }
+function pause() { if (!$('layer').hidden || !G.round || G.state === 'done') return; open(`<header><h2>${C.THEMES[G.round.theme].name}</h2><p>코스 번호 ${G.round.seed} · ${LV[G.round.level]}</p></header><main>${cardHtml()}<div class="list" style="margin-top:10px"><button data-a="close">계속하기</button><button data-a="help1">하는 법</button><button data-a="set1">설정</button><button data-a="title">처음으로<span>이어하기로 다시 할 수 있어요</span></button></div></main>`, '', true); }
+function clubMenu() { const n = lie(), l = C.LIE[n] || C.LIE.deep; open(`<header><h2>클럽</h2><p>핀까지 ${dist(pinD())} · 거리는 지금 놓인 곳(${l.n}) 기준</p></header><main><div class="clubs">${C.CLUBS.map((c, i) => i === 0 && n !== 'tee' ? '' : `<button data-c="${i}" class="${i === G.club ? 'on' : ''}"><b>${c.putter ? '퍼터' : Math.round(c.carry * (c.id === 'SW' && n === 'bunker' ? .9 : l.p)) + 'm'}</b>${c.putter ? '굴리기' : c.name}</button>`).join('')}</div></main>`, '', true); }
+function spinMenu() { open(`<header><h2>공 맞히는 곳</h2><p>오른쪽을 맞히면 왼쪽으로, 왼쪽을 맞히면 오른쪽으로 휩니다. 아래쪽은 더 뜨고 빨리 섭니다.</p></header><main><div id="pad"><i></i></div><div class="btns"><button class="btn" data-a="mid">가운데</button><button class="btn main" data-a="close">확인</button></div></main>`, '', true); const p = $('pad'), i = p.firstElementChild, put = () => { i.style.left = 50 + G.curve * 34 + '%'; i.style.top = 50 + G.spin * 34 + '%'; hud(); preview(); }; const mv = e => { const r = p.getBoundingClientRect(); let x = ((e.clientX - r.left) / r.width - .5) / .34, y = ((e.clientY - r.top) / r.height - .5) / .34; const l = Math.hypot(x, y); if (l > 1) { x /= l; y /= l; } G.curve = Math.abs(x) < .1 ? 0 : x; G.spin = Math.abs(y) < .1 ? 0 : y; put(); }; p.onpointerdown = e => { p.setPointerCapture(e.pointerId); mv(e); }; p.onpointermove = e => { if (e.buttons) mv(e); }; p.reset = () => { G.curve = G.spin = 0; put(); }; put(); }
+function seedMenu(msg) { open(`<header><h2>코스 번호</h2><p>같은 번호는 언제나 같은 코스예요</p></header><main><input type="text" inputmode="numeric" maxlength="6" id="seedIn" placeholder="1 ~ 999999" aria-label="코스 번호"><p class="note">${msg || ''}</p><div class="btns"><button class="btn" data-a="titlemenu">뒤로</button><button class="btn main" data-a="seedgo">9홀 시작</button></div></main>`); if (!touch) $('seedIn').focus(); }
+const rnd = () => 1 + Math.floor(Math.random() * 999999);
+function act(a) { S.tick();
+  ({ rank: () => rankMenu('9'), rank9: () => rankMenu('9'), rank3: () => rankMenu('3'), rankday: () => rankMenu('d'), send, resume, new9: () => busy(() => start(rnd(), 9, 'n')), new3: () => busy(() => start(rnd(), 3, 'n')), daily: () => busy(() => start(today() % 1000000, 3, 'd')), seed: () => seedMenu(), seedgo() { const v = parseInt($('seedIn').value.replace(/\D/g, ''), 10); v > 0 ? busy(() => start(v, 9, 's')) : seedMenu('1부터 999999까지의 숫자를 넣어 주세요.'); }, set0: () => settings('t'), set1: () => settings('p'), help0: () => help('t'), help1: () => help('p'), back() { if (back === 't') titleMenu(); else { closeLayer(); pause(); } }, titlemenu: titleMenu, close: closeLayer, mid: () => $('pad').reset(), next: () => busy(() => { G.ix++; loadHole(); }), result, again: () => busy(() => start(G.round.seed, G.round.pars.length, G.round.mode)), title: () => busy(title) })[a](); }
+function busy(f) { const m = document.querySelector('#layer .sheet main'); if (m) m.innerHTML = '<p style="padding:14px 0">코스를 만드는 중…</p>'; requestAnimationFrame(() => setTimeout(f, 20)); }
+$('layer').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) { if (e.target === $('layer') && G.closable) closeLayer(); return; } unlock(); if (b.dataset.a) act(b.dataset.a); else if (b.dataset.c) { closeLayer(); setClub(+b.dataset.c); } else if (b.dataset.o) { opt[b.dataset.o] = +b.dataset.v; store.set('opt', opt); S.vol(opt.vol); settings(); S.tick(); } });
+
+/* ── 온라인 순위 ── */
+const esc = t => String(t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const curBoard = () => GolfRank.board(G.round.mode, G.round.pars.length, G.round.level, G.round.seed);
+const rankBox = () => `<div class="rank">${G.sent ? '<p class="note">순위에 올렸어요</p>' : `<div class="send"><input type="text" id="nickIn" maxlength="12" placeholder="닉네임" aria-label="닉네임" value="${esc(store.get('nick', ''))}"><button class="btn" data-a="send">순위에 올리기</button></div>`}<p class="note" id="rankMsg"></p><div id="rankList" data-b=""></div></div>`;
+function loadRank(b) {
+  const el = $('rankList'); if (!el) return; el.dataset.b = b; el.innerHTML = '<p class="note">순위를 불러오는 중…</p>';
+  GolfRank.top(b).then(a => { if (el.dataset.b !== b) return; el.innerHTML = a.length ? `<ol>${a.map(x => `<li><b>${esc(x.n)}</b><span>${x.t}타</span><em>${diffText(x.d)}</em></li>`).join('')}</ol>` : '<p class="note">아직 기록이 없어요</p>'; })
+    .catch(() => { if (el.dataset.b === b) el.innerHTML = '<p class="note">순위를 불러올 수 없어요. 인터넷 연결을 확인해 주세요.</p>'; });
+}
+function send() {
+  const inp = $('nickIn'), msg = $('rankMsg'); if (!inp || G.sent || G.sending) return; const n = inp.value.trim().slice(0, 12); if (!n) { msg.textContent = '닉네임을 넣어 주세요.'; return; }
+  const r = G.round, b = curBoard(); G.sending = true; store.set('nick', n); msg.textContent = '올리는 중…';
+  GolfRank.post(b, { n, d: sumDiff(), t: G.scores.reduce((a, x) => a + x, 0), h: r.pars.length, lv: r.level, s: r.seed })
+    .then(() => { G.sent = true; msg.textContent = '순위에 올렸어요'; const f = inp.closest('.send'); if (f) f.remove(); loadRank(b); })
+    .catch(() => { msg.textContent = '올리지 못했어요. 잠시 뒤 다시 해 주세요.'; })
+    .finally(() => { G.sending = false; });
+}
+function rankMenu(tab) {
+  const t = (a, k, v) => `<button data-a="${a}" class="${tab === k ? 'on' : ''}">${v}</button>`;
+  open(`<header><h2>온라인 순위</h2><p>난이도 ${LV[opt.level]} · 설정에서 바꿀 수 있어요</p></header><main><div class="seg">${t('rank9', '9', '9홀')}${t('rank3', '3', '3홀')}${t('rankday', 'd', '오늘의 코스')}</div><div class="rank"><div id="rankList" data-b=""></div></div><div class="btns"><button class="btn main" data-a="titlemenu">뒤로</button></div></main>`);
+  loadRank(GolfRank.board(tab === 'd' ? 'd' : 'n', tab === '3' ? 3 : 9, opt.level, today() % 1000000));
+}
+
+/* ── 돌리기 ── */
+let last = 0, run = true, hT = 0;
+function frame(dt) {
+  G.t += dt; const paused = !$('layer').hidden && G.state !== 'title' && G.state !== 'done';
+  if (!paused) {
+    if (G.state === 'aim' && G.cam !== 'tour') { const a = (keys.ArrowRight || keys.KeyD ? 1 : 0) - (keys.ArrowLeft || keys.KeyA ? 1 : 0); if (a) { G.turn = Math.min(1, (G.turn || .15) + dt); G.aim = wrap(G.aim + a * dt * G.turn * (club().putter ? .28 : .7)); preview(); } else G.turn = .15; W.golfer.pose(0); }
+    if (G.cam === 'tour') { const x = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0), y = (keys.KeyS || keys.ArrowDown ? 1 : 0) - (keys.KeyW || keys.ArrowUp ? 1 : 0); if (x || y) pan(-x * dt * 520, -y * dt * 520); }
+    if (G.state === 'meter') { tickMeter(dt); hint(); } else if (G.state === 'fly') tickBall(dt); else if (G.state === 'rest') { G.wait -= dt; W.trail.mesh.material.uniforms.o.value = Math.max(0, .75 * G.wait); if (G.wait <= 0) { W.trail.mesh.material.uniforms.o.value = .75; G.next(); } }
+    camera(dt);
+  }
+  const gr = G.round && club().putter && (G.state === 'aim' || G.state === 'meter'); W.u.uGrid.value += ((gr ? 1 : 0) - W.u.uGrid.value) * Math.min(1, dt * 6); if (gr) { const p = G.hole.pin; W.u.uGridC.value.set((p.x + G.pos.x) / 2, (p.z + G.pos.z) / 2, Math.max(4, pinD() * .75 + 2)); }
+  const moving = G.state === 'fly', b = G.ball || (G.pos && G.round ? { x: G.pos.x, y: G.hole.height(G.pos.x, G.pos.z) + C.R, z: G.pos.z } : { x: 0, y: -50, z: 0 }); W.setBall(b, !!G.round && !(G.ball && (G.ball.mode === 'in' || G.ball.end === 'water'))); W.tees.visible = true; if (W.ring.visible) { const d = W.cam.position.distanceTo(W.ring.position); W.ring.scale.setScalar(Math.max(1.2, d * .014)); }
+  W.update(dt, G.t, b, moving); pinTag();
+  if (G.round) { drawMeter(); hT -= dt; if (hT <= 0 || moving || G.state === 'aim') { hT = .1; tickMap(); W.cam.getWorldDirection(V2); const a = Math.atan2(G.hole.wind.x, -G.hole.wind.z) - Math.atan2(V2.x, -V2.z); $('wArrow').style.transform = `rotate(${(a * 57.3).toFixed(1)}deg)`; } }
+  S.birds(dt, !paused);
+}
+function loop(t) { if (!run) return; requestAnimationFrame(loop); const dt = last ? Math.min(.05, (t - last) / 1000) : .016; last = t; frame(dt); W.render(); }
+function size() { W.size(innerWidth, innerHeight); if (G.hole && G.round) drawMap(); } addEventListener('resize', size);
+size(); title(); requestAnimationFrame(loop);
+window.golfTest = { G, W, C, frame, press, start, stop() { run = false; }, go() { run = true; last = 0; requestAnimationFrame(loop); }, act, ready, finish, impact };   // 자동 시험용
+})();
