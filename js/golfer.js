@@ -169,9 +169,9 @@ class Golfer {
     const lean = this.lean * (t > 0 && !P ? 1 - .75 * sstep(.35, 1, t * k) : 1), lk = t > 0 && !P ? sstep(.3, .8, t * k) : 0, up = t > 0 && !P ? sstep(.25, 1, t * k) : 0;
     this.body({ hp: V(w, .935, -.1 + lean * .02), lean, hip, sh, head: [lerp(lean + .22, .02, lk), lerp(clamp(sh * .12, -.2, .2), 1.35, lk), 0], up, feet: .165 }, at => {
       // 스윙 원: 중심 → 공 방향이 0
-      const hub = at(0, .4, .06).lerp(V(0, .9 + .46 * Math.cos(this.lean), .46 * Math.sin(this.lean)), .75), B = V(this.bx * .3, .03, this.bz), e1 = B.clone().sub(hub), D = e1.length(); e1.normalize(); const e2 = V(1, 0, 0).addScaledVector(e1, -e1.x).normalize(), r = lerp(.56, .44, sstep(1, 2.4, Math.abs(phi)));
+      const hub = at(0, .4, .06).lerp(V(0, .9 + .46 * Math.cos(this.lean), .46 * Math.sin(this.lean)), .75), B = V(this.bx * .3, .03, this.bz), e1 = B.clone().sub(hub), D = e1.length(); e1.normalize(); const e2 = V(1, 0, 0).addScaledVector(e1, -e1.x).normalize(), r = lerp(this.real ? .47 : .56, this.real ? .36 : .44, sstep(1, 2.4, Math.abs(phi)));
       const dir = a => e1.clone().multiplyScalar(Math.cos(a)).addScaledVector(e2, Math.sin(a)), H = hub.clone().addScaledVector(dir(phi), r); if (!P) H.addScaledVector(V(0, 0, 1), .1 * sstep(1.2, 2.4, Math.abs(phi)));
-      return { H, cd: dir(phi + cock), cx: dir(phi + cock + Math.PI / 2), len: D - .56 }; });
+      return { H, cd: dir(phi + cock), cx: dir(phi + cock + Math.PI / 2), len: D - (this.real ? .47 : .56) }; });
   }
   /* 서 있는 자세. q 1 이면 왼손을 번쩍 듦(기뻐할 때) */
   stand(q, sway) {
