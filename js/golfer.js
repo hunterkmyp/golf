@@ -145,7 +145,7 @@ class Golfer {
     this.hand = {}; for (const [n, s, k] of [['L', 1, 'glove'], ['R', -1, 'skin']]) { const h = this.hand[n] = new T.Group(); g.add(h); pack('hand' + n, h, a => { for (let i = 0; i < 4; i++) { const y = (1.5 - i) * .0165; a(new T.TorusGeometry(.0182, .0078 - (i ? 0 : .001), 9, 16, 4.3), k, V(0, y, 0), [Math.PI / 2, 0, s > 0 ? -.5 : -.5 - 1.15 + Math.PI]); a(new T.SphereGeometry(.009, 9, 7), k, V(s * .0195, y, .008)); } a(new T.CapsuleGeometry(.0083, .036, 5, 10), k, V(-s * .005, -.030, .0165), [0, 0, s * .22]); }); }
     const AD = (ge, mt, p) => mesh(ge, mt, p, false);
     /* 클럽 */
-    this.club = new T.Group(); g.add(this.club); this.shaft = AD(new T.CylinderGeometry(.0072, .0046, 1, 10), m.steel, this.club); const gp = AD(new T.CylinderGeometry(.0135, .0105, .28, 14), m.grip, this.club); gp.position.y = -.01; const ge = AD(new T.SphereGeometry(.0138, 12, 8), m.red, this.club); ge.scale.y = .4; ge.position.y = .13;
+    this.club = new T.Group(); g.add(this.club); this.shaft = AD(new T.CylinderGeometry(.0072, .0046, 1, 10), m.steel, this.club); const gp = AD(new T.CylinderGeometry(.013, .0105, .21, 14), m.grip, this.club); gp.position.y = -.03; const ge = AD(new T.SphereGeometry(.0138, 12, 8), m.red, this.club); ge.scale.y = .4; ge.position.y = .075;
     const W = this.headW = new T.Group(), I = this.headI = new T.Group(), P = this.headP = new T.Group(); this.club.add(W, I, P);
     { const b = new T.SphereGeometry(1, 32, 22), p = b.attributes.position; for (let i = 0; i < p.count; i++) { let x = p.getX(i), y = p.getY(i), z = p.getZ(i); x = x > .55 ? .55 + (x - .55) * .2 : x; y = y > 0 ? y * .034 : y * .02; p.setXYZ(i, x * .062 - .02, y, z * .057 + .022); } b.computeVertexNormals(); AD(b, m.dark, W); const f = AD(new T.SphereGeometry(1, 20, 14), m.steel, W); f.scale.set(.003, .022, .046); f.position.set(.0165, .004, .022); const l = AD(new T.BoxGeometry(.03, .001, .003), m.white, W); l.position.set(-.004, .0345, .022); const h = AD(new T.CylinderGeometry(.0068, .0085, .045, 12), m.dark, W); h.position.set(-.002, .034, -.012); }
     { const s = new T.Shape(); s.moveTo(-.012, -.012); s.quadraticCurveTo(.03, -.026, .066, -.016); s.quadraticCurveTo(.08, .01, .072, .034); s.quadraticCurveTo(.06, .042, .045, .032); s.lineTo(.002, .008); s.lineTo(-.006, .03); s.lineTo(-.014, .03); s.closePath(); const b = new T.ExtrudeGeometry(s, { depth: .007, bevelEnabled: true, bevelSize: .0018, bevelThickness: .0025, bevelSegments: 3 }); b.rotateY(-Math.PI / 2); AD(b, m.steel, I); for (let i = 0; i < 5; i++) { const l = AD(new T.BoxGeometry(.0006, .0009, .042), m.dark, I); l.position.set(.0028, -.01 + i * .0065, .038); } const h = AD(new T.CylinderGeometry(.0066, .0074, .055, 12), m.steel, I); h.position.set(-.003, .03, -.009); }
@@ -163,15 +163,24 @@ class Golfer {
   /* t: 0 준비 · -1 백스윙 끝 · 0+ 임팩트 뒤 · 1 마무리 */
   pose(t, k) {
     k = k == null ? 1 : k; this.standing = false; const P = this.putter; let phi, cock, sh, hip, w;
-    if (P) { phi = t * .55 * k; cock = 0; sh = t * .28 * k; hip = 0; w = 0; }
-    else if (t < 0) { const q = -t; phi = -2.4 * q * k; cock = -1.55 * sstep(.12, .75, q * k); sh = -1.5 * q * k; hip = -.62 * q * k; w = -.05 * q * k; }
-    else { phi = 2.55 * t * k; cock = 1.75 * sstep(.25, .9, t * k); sh = 1.75 * t * k; hip = 1.35 * t * k; w = .1 * t * k; }
-    if (this.lag && t < 0) { cock = -1.55 * k * sstep(.02, .5, -t); hip = lerp(.35, -.62 * k, sstep(0, 1, -t)); w = lerp(.07, -.05, -t); }
+    /* knee(무릎 굽힘) · load(백스윙 때 왼무릎이 안으로) · drive(다운스윙 때 오른무릎이 목표 쪽으로) · heel(왼발 뒤꿈치) */
+    let knee = .05, load = 0, drive = 0, heel = 0;
+    if (P) { phi = t * .55 * k; cock = 0; sh = t * .28 * k; hip = 0; w = 0; knee = .035; }
+    else if (t < 0) {
+      const q = -t; phi = -2.4 * q * k; cock = -1.55 * sstep(.12, .75, q * k); sh = -1.5 * q * k; hip = -.62 * q * k; w = -.06 * sstep(0, .8, q * k); load = sstep(.1, 1, q * k); heel = .2 * sstep(.6, 1, q * k);
+      if (this.lag) {   // 다운스윙: 골반과 체중이 먼저 목표 쪽으로, 손목은 늦게 풀림. 방향이 바뀌는 순간 끊기지 않게 섞음
+        if (this.top == null) this.top = q; const b = sstep(0, .3, this.top - q), d = sstep(0, 1, -t / Math.max(this.top, .05));
+        cock = lerp(cock, -1.55 * k * sstep(.02, .5, q), b); hip = lerp(hip, lerp(.38, -.62 * k * this.top, d), b); w = lerp(w, lerp(.075, w, d), b); drive = (1 - d) * .45 * b; load *= lerp(1, d, b); heel *= lerp(1, d, b);
+      }
+    } else {   // 팔로스루: 임팩트 자세(골반 열림 · 왼발에 체중)에서 그대로 이어짐
+      const h = t > 0 ? 1 : 0; phi = 2.55 * t * k; cock = 1.75 * sstep(.25, .9, t * k); sh = 1.75 * t * k; hip = h * lerp(.38, 1.38, sstep(0, .8, t * k)); w = h * lerp(.075, .125, sstep(0, .7, t * k)); drive = h * lerp(.45, 1, sstep(0, .6, t * k)); knee = lerp(.05, .012, sstep(.3, 1, t * k));
+    }
+    if (!this.lag) this.top = null;
     const key = [t, k, P, this.lag, this.bz, this.bx].join(); if (key === this.key) return; this.key = key;   // 자세가 그대로면 다시 만들지 않음
     const lean = this.lean * (t > 0 && !P ? 1 - .75 * sstep(.35, 1, t * k) : 1), lk = t > 0 && !P ? sstep(.3, .8, t * k) : 0, up = t > 0 && !P ? sstep(.25, 1, t * k) : 0;
-    this.body({ hp: V(w, .935, -.1 + lean * .02), lean, hip, sh, head: [lerp(lean + .22, .02, lk), lerp(clamp(sh * .12, -.2, .2), 1.35, lk), 0], up, feet: .165 }, at => {
+    this.body({ hp: V(w, .935 - knee, -.1 + lean * .02 - knee * .35), lean, hip, sh, load, drive, heel, head: [lerp(lean + .22, .02, lk), lerp(clamp(sh * .12, -.2, .2), 1.35, lk), 0], up, feet: .165 }, at => {
       // 스윙 원: 중심 → 공 방향이 0
-      const hub = at(0, .4, .06).lerp(V(0, .9 + .46 * Math.cos(this.lean), .46 * Math.sin(this.lean)), .75), B = V(this.bx * .3, .03, this.bz), e1 = B.clone().sub(hub), D = e1.length(); e1.normalize(); const e2 = V(1, 0, 0).addScaledVector(e1, -e1.x).normalize(), r = lerp(this.real ? .47 : .56, this.real ? .36 : .44, sstep(1, 2.4, Math.abs(phi)));
+      const hub = at(0, .4, .06).lerp(V(0, .9 + .46 * Math.cos(this.lean), .46 * Math.sin(this.lean)), .75), B = V(this.bx * .3, .03, this.bz), e1 = B.clone().sub(hub), D = e1.length(); e1.normalize(); const e2 = V(1, 0, 0).addScaledVector(e1, -e1.x).normalize(), r = lerp(this.real ? .47 : .56, phi < 0 ? (this.real ? .435 : .52) : (this.real ? .36 : .44), sstep(1, 2.4, Math.abs(phi)));   // 백스윙은 왼팔을 편 채로
       const dir = a => e1.clone().multiplyScalar(Math.cos(a)).addScaledVector(e2, Math.sin(a)), H = hub.clone().addScaledVector(dir(phi), r); if (!P) H.addScaledVector(V(0, 0, 1), .1 * sstep(1.2, 2.4, Math.abs(phi)));
       return { H, cd: dir(phi + cock), cx: dir(phi + cock + Math.PI / 2), len: D - (this.real ? .47 : .56) }; });
   }

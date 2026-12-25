@@ -5,7 +5,7 @@
 const T = THREE, Base = GolfGolfer, { clamp, lerp, sstep } = GolfCore, V = (x, y, z) => new T.Vector3(x, y, z), Q = () => new T.Quaternion();
 const KEY = ['sol', 'dan', 'bada', 'noeul', 'haneul', 'byeol', 'iseul', 'garam'], bytes = {}, first = {}, chars = window.GolfChars = window.GolfChars || {}, wait = {};
 /* 캐릭터 파일은 쓸 때 받음(한 명 약 2MB). script 태그라 file:// 에서도 열림 */
-const need = k => wait[k] || (wait[k] = new Promise((ok, no) => { if (chars[k]) return ok(); const e = document.createElement('script'); e.src = 'js/char_' + k + '.js?v=8'; e.onload = ok; e.onerror = () => { delete wait[k]; no(new Error('캐릭터 파일을 받지 못함: ' + k)); }; document.head.append(e); }));
+const need = k => wait[k] || (wait[k] = new Promise((ok, no) => { if (chars[k]) return ok(); const e = document.createElement('script'); e.src = 'js/char_' + k + '.js?v=9'; e.onload = ok; e.onerror = () => { delete wait[k]; no(new Error('캐릭터 파일을 받지 못함: ' + k)); }; document.head.append(e); }));
 const buf = k => { if (!bytes[k]) { const s = atob(chars[k]), u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); bytes[k] = u.buffer; chars[k] = 1; } return bytes[k]; };
 /* 한 사람 읽기. 두 번째부터는 모양 · 그림을 함께 씀(대결에서 메모리 절약) */
 async function load(k, o) {
@@ -43,11 +43,19 @@ class Golfer extends Base {
     let pv = 'hips'; for (const [n, k] of [['spine', .1], ['chest', .55], ['upperChest', 1]]) { P[n] = P[pv].clone().add(this.off(pv, n, this.w[pv])); this.rot(n, qh.clone().slerp(qt, k), pv); pv = n; }
     P.neck = P.upperChest.clone().add(this.off('upperChest', 'neck', qt)); const qd = Q().setFromEuler(new T.Euler(b.head[0], b.head[1], b.head[2], 'YXZ')); this.rot('neck', qt.clone().slerp(qd, .5), 'upperChest'); this.rot('head', qd, 'neck');
     const mid = P.upperChest.clone().add(this.off('upperChest', 'leftUpperArm', qt)).lerp(P.upperChest.clone().add(this.off('upperChest', 'rightUpperArm', qt)), .5), at = (x, y, z) => V(x, y - .402, z).applyQuaternion(qt).add(mid);
-    const { H, cd, cx, len, left, pole } = grip(at), cy = cd.clone().negate(), cz = cx.clone().cross(cy); this.club.position.copy(H); this.club.quaternion.copy(basis(cx, cy, cz)); this.shaft.scale.y = len; this.shaft.position.y = -len / 2; for (const h of [this.headW, this.headI, this.headP]) h.position.set(0, -len, 0);
+    const { H, cd, cx, len, left, pole } = grip(at), cy = cd.clone().negate(), cz = cx.clone().cross(cy);
+    /* 손목 목표. 팔이 닿지 않으면 클럽째 어깨 쪽으로 당겨 두 손이 손잡이에서 떨어지지 않게 함 */
+    const th = st ? 1.35 : .62, f = cd.clone().multiplyScalar(Math.cos(th)).addScaledVector(cx.clone().cross(cd).normalize(), Math.sin(th));
+    const wrist = x => H.clone().addScaledVector(cy, left ? .02 : x > 0 ? .032 : -.034).addScaledVector(f, -.073).addScaledVector(cx, x * .022);
+    for (let i = 0; i < 4; i++) for (const [s, x] of [['left', 1], ['right', -1]]) {
+      if (left && x > 0) continue; const C = s + 'Shoulder', A = s + 'UpperArm', reach = this.R[s + 'LowerArm'].distanceTo(this.R[A]) + this.R[s + 'Hand'].distanceTo(this.R[s + 'LowerArm']);
+      const S = P.upperChest.clone().add(this.off('upperChest', C, qt)).add(this.off(C, A, qt)), d = wrist(x).sub(S), over = d.length() - (reach * .985 + .045); if (over > 0) H.addScaledVector(d.normalize(), -over);
+    }
+    this.club.position.copy(H); this.club.quaternion.copy(basis(cx, cy, cz)); this.shaft.scale.y = len; this.shaft.position.y = -len / 2; for (const h of [this.headW, this.headI, this.headP]) h.position.set(0, -len, 0);
     for (const [s, x] of [['left', 1], ['right', -1]]) {
       const free = left && x > 0, A = s + 'UpperArm', F = s + 'LowerArm', W = s + 'Hand', C = s + 'Shoulder', l1 = this.R[F].distanceTo(this.R[A]), l2 = this.R[W].distanceTo(this.R[F]);
       P[C] = P.upperChest.clone().add(this.off('upperChest', C, qt)); const S0 = P[C].clone().add(this.off(C, A, qt));
-      let hq = null, wr; if (free) wr = left.clone(); else { const n = cx.clone().multiplyScalar(-x), p = cx.clone().cross(cd).normalize(), th = st ? 1.35 : .62, f = cd.clone().multiplyScalar(Math.cos(th)).addScaledVector(p, Math.sin(th)), Y = cx.clone().multiplyScalar(x), Xa = f.clone().multiplyScalar(x); hq = basis(Xa, Y, Xa.clone().cross(Y)); wr = H.clone().addScaledVector(cy, left ? .02 : x > 0 ? .034 : -.036).addScaledVector(f, -.073).addScaledVector(n, -.022); }
+      let hq = null, wr; if (free) wr = left.clone(); else { const Y = cx.clone().multiplyScalar(x), Xa = f.clone().multiplyScalar(x); hq = basis(Xa, Y, Xa.clone().cross(Y)); wr = wrist(x); }
       /* 팔이 모자라면 어깨뼈가 따라 나감 */
       const d = wr.clone().sub(S0), over = d.length() - (l1 + l2) * .985; let qc = qt.clone(); if (over > 0) { const arm = S0.clone().sub(P[C]), want = arm.clone().addScaledVector(d.normalize(), Math.min(.06, over * 1.25)); const t = Q().setFromUnitVectors(arm.normalize(), want.normalize()); qc = t.multiply(qt); } this.rot(C, qc, 'upperChest');
       const S = P[C].clone().add(this.off(C, A, qc)), [e, , end] = ik(S, wr, l1, l2, free ? pole : V(x * .7, -.8, -.3).applyQuaternion(qt)), q = flat(S.clone().add(end).multiplyScalar(.5).sub(e).negate(), end.clone().sub(S).normalize());
@@ -55,8 +63,8 @@ class Golfer extends Base {
       let q2 = mk(d2); if (hq) { /* 손목 비틀림의 절반은 아래팔이 나눠 가짐 */ const Xa = d2.clone().multiplyScalar(x), y0 = V(0, 1, 0).applyQuaternion(q2), y1 = flat(V(0, 1, 0).applyQuaternion(hq), Xa), a = Math.atan2(y0.clone().cross(y1).dot(Xa), y0.dot(y1)); q2 = Q().setFromAxisAngle(Xa, a * .55).multiply(q2); } this.rot(F, q2, A); this.rot(W, hq || q2.clone().multiply(Q().setFromEuler(new T.Euler(0, 0, x * .12))), F);
       const cu = free ? .18 : 1; for (const [n, o] of [['Index', 0], ['Middle', .06], ['Ring', .1], ['Little', .14]]) for (const [m, r] of [['Proximal', 1.15], ['Intermediate', 1.45], ['Distal', .75]]) this.B[s + n + m].quaternion.setFromAxisAngle(V(0, 0, 1), -x * (r + o) * cu); for (const [m, r] of [['Metacarpal', .25], ['Proximal', .45], ['Distal', .5]]) this.B[s + 'Thumb' + m].quaternion.setFromEuler(new T.Euler(m === 'Metacarpal' ? .35 * (free ? 0 : 1) : 0, x * r * (free ? .2 : 1), 0));
       /* 다리 */
-      const U = s + 'UpperLeg', K = s + 'LowerLeg', G = s + 'Foot', E = s + 'Toes', up = x < 0 ? b.up : 0, fx = x * b.feet * .9, hj = P.hips.clone().add(this.off('hips', U, qh)), pi = up * .85, yaw = (x > 0 ? .26 : -.1) + up * .9, tY = this.R[G].y - this.R[E].y, tZ = this.R[E].z - this.R[G].z, an = V(fx + up * .05, this.R[E].y + tY * Math.cos(pi) + tZ * Math.sin(pi), up * .05);
-      const [kn, kq] = ik(hj, an, this.R[K].distanceTo(this.R[U]), this.R[G].distanceTo(this.R[K]), V(fx * (x < 0 ? 1 - up * 3 : 1) * .8 + up * .5, 0, 1)), lg = d => { const Y = d.clone().negate(), Z = flat(kq, d); return basis(Y.clone().cross(Z), Y, Z); };
+      const U = s + 'UpperLeg', K = s + 'LowerLeg', G = s + 'Foot', E = s + 'Toes', up = x < 0 ? b.up : 0, heel = x > 0 ? b.heel || 0 : 0, fx = x * b.feet * .9, hj = P.hips.clone().add(this.off('hips', U, qh)), pi = up * .85 + heel, yaw = (x > 0 ? .26 : -.1) + up * .9, tY = this.R[G].y - this.R[E].y, tZ = this.R[E].z - this.R[G].z, an = V(fx + up * .05, this.R[E].y + tY * Math.cos(pi) + tZ * Math.sin(pi), up * .05);
+      const [kn, kq] = ik(hj, an, this.R[K].distanceTo(this.R[U]), this.R[G].distanceTo(this.R[K]), V(fx * (x < 0 ? 1 - up * 3 : 1) * .8 + up * .5 + (x > 0 ? -.55 * (b.load || 0) : .5 * (b.drive || 0) * (1 - up)), 0, 1)), lg = d => { const Y = d.clone().negate(), Z = flat(kq, d); return basis(Y.clone().cross(Z), Y, Z); };
       this.rot(U, lg(kn.clone().sub(hj).normalize()), 'hips'); this.rot(K, lg(an.clone().sub(kn).normalize()), U); this.rot(G, Q().setFromEuler(new T.Euler(pi, yaw, 0, 'YXZ')), K); this.B[E].quaternion.setFromEuler(new T.Euler(-pi, 0, 0));
     }
   }
