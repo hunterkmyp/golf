@@ -1,5 +1,5 @@
 rules_version = '2';
-// 바람골 골프 (golf-70cfb) — 온라인 순위 + 실시간 대결
+// 버디 브리즈 (golf-70cfb) — 온라인 순위 + 실시간 대결
 service cloud.firestore {
   match /databases/{database}/documents {
 

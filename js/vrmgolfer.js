@@ -5,7 +5,7 @@
 const T = THREE, Base = GolfGolfer, { clamp, lerp, sstep } = GolfCore, V = (x, y, z) => new T.Vector3(x, y, z), Q = () => new T.Quaternion();
 const KEY = ['sol', 'dan', 'bada', 'noeul', 'haneul', 'byeol', 'iseul', 'garam'], bytes = {}, first = {}, chars = window.GolfChars = window.GolfChars || {}, wait = {};
 /* 캐릭터 파일은 쓸 때 받음(한 명 약 2MB). script 태그라 file:// 에서도 열림 */
-const need = k => wait[k] || (wait[k] = new Promise((ok, no) => { if (chars[k]) return ok(); const e = document.createElement('script'); e.src = 'js/char_' + k + '.js?v=10'; e.onload = ok; e.onerror = () => { delete wait[k]; no(new Error('캐릭터 파일을 받지 못함: ' + k)); }; document.head.append(e); }));
+const need = k => wait[k] || (wait[k] = new Promise((ok, no) => { if (chars[k]) return ok(); const e = document.createElement('script'); e.src = 'js/char_' + k + '.js?v=11'; e.onload = ok; e.onerror = () => { delete wait[k]; no(new Error('캐릭터 파일을 받지 못함: ' + k)); }; document.head.append(e); }));
 const buf = k => { if (!bytes[k]) { const s = atob(chars[k]), u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); bytes[k] = u.buffer; chars[k] = 1; } return bytes[k]; };
 /* 한 사람 읽기. 두 번째부터는 모양 · 그림을 함께 씀(대결에서 메모리 절약) */
 async function load(k, o) {
