@@ -152,7 +152,7 @@ class World {
     this.tees = new T.Group(); for (const s of [-1, 1]) { const m = new T.Mesh(new T.SphereGeometry(.09, 14, 10), L({ color: 0xd9432a })); m.position.set(s * 2.2, .07, 0); m.castShadow = true; this.tees.add(m); } this.scene.add(this.tees);
     this.aim = new Ribbon(90, 0xffffff, .9); this.trail = new Ribbon(260, 0xfff3c4, .75); this.scene.add(this.aim.mesh, this.trail.mesh);
     this.ring = new T.Mesh(new T.RingGeometry(.82, 1, 40), new T.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: .9, depthTest: false, side: T.DoubleSide })); this.ring.rotation.x = -Math.PI / 2; this.ring.renderOrder = 6; this.scene.add(this.ring);
-    this.golfer = new GolfGolfer(); this.scene.add(this.golfer.g);
+    this.golfer = new GolfGolfer({ line: true, shadow: true }); this.scene.add(this.golfer.g);
     // 새 · 오리 · 사슴
     this.birds = []; const bg = new T.BufferGeometry(); bg.setAttribute('position', new T.Float32BufferAttribute([0, 0, -.22, .75, .05, .1, 0, 0, .2], 3)); bg.computeVertexNormals(); const bm = new T.MeshBasicMaterial({ color: 0x39423f, side: T.DoubleSide });
     for (let i = 0; i < 9; i++) { const g = new T.Group(), a = new T.Mesh(bg, bm), b = new T.Mesh(bg, bm); b.scale.x = -1; g.add(a, b); this.scene.add(g); this.birds.push({ g, a, b, i }); }

@@ -5,7 +5,7 @@
 const T = THREE, C = GolfCore, N = GolfNet, { clamp, sstep } = C, $ = id => document.getElementById(id);
 const CLOCK = 40, HUE = ['#e8a13a', '#3f8fd2', '#c86bb5', '#4db38a', '#8d7bdc', '#d9694a'], LV = ['쉬움', '보통', '프로'], V = new T.Vector3(), r6 = v => Math.round(v * 1e6) / 1e6, r3 = v => Math.round(v * 1e3) / 1e3;
 window.GolfBattle = function (X) {
-  const { G, W, S, opt, store, esc, toast, open, closeLayer, diffText, dist } = X;
+  const { G, W, S, FX, opt, store, esc, toast, open, closeLayer, diffText, dist } = X;
   const B = { on: false, g: 0, pl: [], f: 0, q: 0, sh: null, m: 0, left: CLOCK, riv: new Map(), shown: '', auto: false, wait: 0, end: false, err: '' };
   const isHost = () => N.room && N.room.h === N.me, sheet = k => { const e = $('bt'); return e && e.dataset.k === k ? e : null; };
   const nick = () => store.get('nick', '');
@@ -39,7 +39,7 @@ window.GolfBattle = function (X) {
   /* 화면 위에 뜨는 대결 신청 */
   function banner() {
     const e = $('inv'), i = N.invite, ok = i && opt.inv && !B.on && !N.rid; if (!ok) { e.hidden = true; return; } if (e.dataset.id === i.id && !e.hidden) return; e.dataset.id = i.id;
-    e.innerHTML = `<p><b>${esc(i.n)}</b> 님의 대결 신청<br><small>${i.c}홀 · ${LV[i.l]}</small></p><button class="btn" data-b="no">거절</button><button class="btn main" data-b="yes">받기</button>`; e.hidden = false; S.good(); if (navigator.vibrate) try { navigator.vibrate([60, 60, 60]); } catch (x) {}
+    e.innerHTML = `<p><b>${esc(i.n)}</b> 님의 대결 신청<br><small>${i.c}홀 · ${LV[i.l]}</small></p><button class="btn" data-b="no">거절</button><button class="btn main" data-b="yes">받기</button>`; e.hidden = false; S.invite(); if (navigator.vibrate) try { navigator.vibrate([60, 60, 60]); } catch (x) {}
   }
   $('inv').addEventListener('click', e => { const b = e.target.dataset.b; if (!b) return; const i = N.invite; $('inv').hidden = true; if (b === 'no') N.decline(); else if (i) enter(i.id); });
   async function enter(id) { if (B.busy) return; B.busy = true; toast('들어가는 중…', 900); let r; try { r = await N.join(id); } catch (e) { r = 'net'; } B.busy = false; if (r === 'ok') { N.lobby(false); room(); } else { menu(); toast(r === 'full' ? '방이 가득 찼어요' : r === 'gone' ? '없어진 방이에요' : '연결하지 못했어요', 1800); $('toast').parentNode === $('hud') || 0; } }
@@ -65,13 +65,13 @@ window.GolfBattle = function (X) {
     const R = N.room; if (!R || !R.pl.includes(N.me) || (B.g === R.g && B.on)) return; $('inv').hidden = true; N.lobby(false); clearRiv();
     Object.assign(B, { on: true, g: R.g, pl: R.pl.slice(), f: 0, q: 0, sh: null, m: 0, end: false, wait: 0, left: CLOCK, tot: null }); wake(true);
     const now = Date.now(); for (const p of N.players.values()) { p.moved = now; p.seen = now; }
-    X.busy(() => { if (!B.on) return; X.startRound(R.s, R.c, R.l, back); B.pl.forEach((u, i) => { if (u !== N.me) addRiv(u, i); }); if (!back) sync(); $('riv').hidden = false; bar(); toast(`${B.pl.length}명 대결 시작!`, 2200); });
+    X.busy(() => { if (!B.on) return; X.startRound(R.s, R.c, R.l, back); B.pl.forEach((u, i) => { if (u !== N.me) addRiv(u, i); }); if (!back) sync(); $('riv').hidden = false; bar(); S.start(); toast(`${B.pl.length}명 대결 시작!`, 2200); });
   }
   function stopRound() { B.on = false; B.end = false; clearRiv(); $('riv').hidden = true; wake(false); }
   function quit() { stopRound(); N.leave(); }
   /* 내 상태 보내기 */
   function sync() { if (!B.on || !G.round) return; const p = G.pos || G.hole.tee; N.push({ g: B.g, f: B.f, s: JSON.stringify({ i: G.ix, k: G.strokes, c: G.scores, x: r3(p.x), z: r3(p.z), q: B.q, h: B.sh, m: B.m, o: W.golfer.fit }) }); }
-  function shot(o) { if (!B.on) return; B.q++; B.m = 1; B.sh = [r3(o.x), r3(o.z), r6(o.aim), o.club, r6(o.p), r6(o.err), r6(o.curve), r6(o.spin), o.range]; sync(); }
+  function shot(o) { if (!B.on) return; B.q++; B.m = o.pf ? 2 : 1; B.sh = [r3(o.x), r3(o.z), r6(o.aim), o.club, r6(o.p), r6(o.err), r6(o.curve), r6(o.spin), o.range]; sync(); }
   function rest() { B.m = 0; B.left = CLOCK; sync(); }
   function holeDone() { B.f = G.ix + 1; B.m = 0; B.wait = 0; sync(); const last = B.f === G.round.pars.length; open(`<header><h2>${B.f}번 홀 ${last ? '· 마지막 홀' : ''}</h2><p>파 ${G.hole.par} · 이번 홀 ${G.scores[G.ix]}타</p></header><main id="bt" data-k="wait"><div id="btBody"></div></main>`, 'side'); lastHtml = ''; table(); }
 
@@ -93,14 +93,14 @@ window.GolfBattle = function (X) {
   }
   function finish() {
     B.end = true; const L = list(), n = G.round.pars.length, me = L.find(x => x.me), full = L.filter(x => x.f === n), pos = 1 + full.filter(x => x.d < me.d).length, tie = full.some(x => !x.me && x.d === me.d), h = isHost(); const rec = store.get('bat', { n: 0, w: 0 }); if (full.length > 1) { rec.n++; if (pos === 1 && !tie) rec.w++; store.set('bat', rec); }
-    lastHtml = ''; open(`<header><h2>${full.length < 2 ? '상대가 모두 나갔어요' : pos === 1 ? (tie ? '공동 1등!' : '1등!') : `${pos}등`}</h2><p>${C.THEMES[G.round.theme].name} · ${n}홀 · ${LV[G.round.level]} · 지금까지 ${rec.n}판 ${rec.w}승</p></header><main id="bt" data-k="end"><div id="btBody"></div><p class="note" id="btMsg"></p><div class="btns"><button class="btn" data-a="b:quit">대결 끝내기</button><button class="btn" data-a="b:toroom">방으로</button><button class="btn main" id="btGo" data-a="b:go">한 판 더</button></div></main>`); table();
-    if (h) N.patch({ st: 0 }); if (pos === 1) { S.good(); S.clap(110); } endBtn();
+    lastHtml = ''; open(`<header><h2>${full.length < 2 ? '상대가 모두 나갔어요' : pos === 1 ? (tie ? '공동 1등!' : '1등!') : `${pos}등`}</h2><p>${C.THEMES[G.round.theme].name} · ${n}홀 · ${LV[G.round.level]} · 지금까지 ${rec.n}판 ${rec.w}승</p></header><main id="bt" data-k="end"><div id="btBody"></div><p class="note" id="btMsg"></p><div class="btns"><button class="btn" data-a="b:quit">대결 끝내기</button><button class="btn" data-a="b:toroom">방으로</button><button class="btn main" id="btGo" data-a="b:go">한 판 더</button></div></main>`, 'side'); table();
+    if (h) N.patch({ st: 0 }); G.cheer = pos === 1 ? 1 : 0; G.ct = 0; W.golfer.mood(pos === 1 ? 2 : 0, 60); if (pos === 1) { S.dip(1.8); S.birdie(2); S.clap(110); W.golfer.hopT = 1.7; } else S.par(); endBtn();
   }
   function endBtn() { const b = $('btGo'); if (!b || !sheet('end')) return; const h = isHost(), n = here().length; b.hidden = !h; b.disabled = n < 2; $('btMsg').textContent = N.roomGone || !N.room ? '방장이 방을 닫았어요.' : h ? (n < 2 ? '방에 남은 사람이 없어요.' : '') : '방장이 한 판 더 시작하면 바로 이어집니다.'; }
 
   /* ── 상대 골퍼 ── */
   function addRiv(u, i) {
-    const low = W.low, g = new GolfGolfer(), m = new T.Mesh(W.ball.geometry, new T.MeshStandardMaterial({ color: HUE[i], roughness: .4, emissive: HUE[i], emissiveIntensity: .35 })), tr = W.ribbon(170, HUE[i], .8), tag = document.createElement('div'); if (low) g.g.traverse(o => { o.castShadow = false; }); tag.innerHTML = '<b></b>'; tag.style.setProperty('--c', HUE[i]); tag.firstChild.textContent = (N.players.get(u) || { n: '?' }).n; $('tags').append(tag); W.scene.add(g.g, m, tr.mesh);
+    const low = W.low, g = new GolfGolfer({ line: !low, shadow: !low }), m = new T.Mesh(W.ball.geometry, new T.MeshStandardMaterial({ color: HUE[i], roughness: .4, emissive: HUE[i], emissiveIntensity: .35 })), tr = W.ribbon(170, HUE[i], .8), tag = document.createElement('div'); tag.innerHTML = '<b></b>'; tag.style.setProperty('--c', HUE[i]); tag.firstChild.textContent = (N.players.get(u) || { n: '?' }).n; $('tags').append(tag); W.scene.add(g.g, m, tr.mesh);
     B.riv.set(u, { u, i, g, m, tr, tag, q: -1, ix: -1, b: null, x: 0, z: 0, aim: 0, t: 0, pts: [], k: 0 });
   }
   function clearRiv() { for (const r of B.riv.values()) { W.scene.remove(r.g.g, r.m, r.tr.mesh); r.g.dispose(); r.m.material.dispose(); r.tr.mesh.geometry.dispose(); r.tr.mesh.material.dispose(); r.tag.remove(); } B.riv.clear(); }
@@ -110,16 +110,16 @@ window.GolfBattle = function (X) {
       const p = N.players.get(r.u), s = p && p.g === B.g ? p.s : null, same = s && s.i === G.ix; if (s && r.g.fit !== s.o) r.g.wear(s.o);
       if (!same) { r.ix = -1; r.b = null; r.g.g.visible = r.m.visible = r.tr.mesh.visible = false; r.pts = []; r.tag.style.opacity = 0; if (s) r.q = s.i < G.ix ? r.q : -1; continue; }
       if (r.ix !== G.ix) { r.ix = G.ix; r.q = s.m ? s.q - 1 : s.q; r.pts = []; r.b = null; settle(r, s.m && s.h ? { x: s.h[0], z: s.h[1] } : s); }
-      if (s.q !== r.q) { r.q = s.q; if (s.h) { const a = s.h, c = C.CLUBS[a[3]]; r.x = a[0]; r.z = a[1]; r.aim = a[2]; r.club = c; r.g.setClub(c.id); r.b = C.shoot(h, { x: a[0], z: a[1] }, a[2], c, a[4], { err: a[5], curve: a[6], spin: a[7], range: a[8] }); r.p = a[4]; r.t = -.55; r.acc = 0; r.pts = []; r.k = 0; r.hold = 0; } else settle(r, s); }
+      if (s.q !== r.q) { r.q = s.q; if (s.h) { const a = s.h, c = C.CLUBS[a[3]]; r.x = a[0]; r.z = a[1]; r.aim = a[2]; r.club = c; r.g.setClub(c.id); r.b = C.shoot(h, { x: a[0], z: a[1] }, a[2], c, a[4], { err: a[5], curve: a[6], spin: a[7], range: a[8] }); r.p = a[4]; r.pf = s.m === 2; r.t = -.55; r.acc = 0; r.pts = []; r.k = 0; r.hold = 0; } else settle(r, s); }
       const put = r.club && r.club.putter, holed = p.f > s.i, b = r.b;
-      if (b) { r.t += dt; if (r.t < 0) { r.g.lag = r.t > -.3; r.g.pose(r.t < -.3 ? -clamp((r.t + .55) / .25, 0, 1) : r.t / .3, put ? r.p : 1); } else { r.g.lag = false; r.g.pose(Math.min(1, r.t / (put ? .5 : .62)) * (put ? .8 : 1), put ? .3 + .7 * r.p : .55 + .45 * r.p); r.acc += dt; while (r.acc >= C.DT && b.mode !== 'stop' && b.mode !== 'in') { C.step(b, h, h.wind, null, true); r.acc -= C.DT; if (++r.k % 8 === 0 && !put) r.pts.push([b.x, b.y, b.z, Math.min(1, r.pts.length / 40 + .08)]); } if (r.pts.length) r.tr.set(r.pts); if (b.mode === 'stop' || b.mode === 'in') { r.hold += dt; if (r.hold > 1 && (!s.m || holed)) { settle(r, s); r.pts = []; } } } }
+      if (b) { r.t += dt; if (r.t < 0) { r.g.lag = r.t > -.3; r.g.pose(r.t < -.3 ? -clamp((r.t + .55) / .25, 0, 1) : r.t / .3, put ? r.p : 1); } else { if (r.pf === true) { r.pf = 1; FX.perfect(b.x, b.y, b.z, 1, put ? .5 : .8); } if (r.pf && b.mode === 'fly' && Math.random() < .6) FX.trail(b.x, b.y, b.z, 1); r.g.lag = false; r.g.pose(Math.min(1, r.t / (put ? .5 : .62)) * (put ? .8 : 1), put ? .3 + .7 * r.p : .55 + .45 * r.p); r.acc += dt; while (r.acc >= C.DT && b.mode !== 'stop' && b.mode !== 'in') { C.step(b, h, h.wind, null, true); r.acc -= C.DT; if (++r.k % 8 === 0 && !put) r.pts.push([b.x, b.y, b.z, Math.min(1, r.pts.length / 40 + .08)]); } if (r.pts.length) r.tr.set(r.pts); if (b.mode === 'stop' || b.mode === 'in') { r.hold += dt; if (r.hold > 1 && (!s.m || holed)) { settle(r, s); r.pts = []; } } } }
       else if (!holed && Math.hypot(s.x - r.x, s.z - r.z) > .02 && !s.m) settle(r, s);
       const bx = b && r.t >= 0 ? b.x : r.x, bz = b && r.t >= 0 ? b.z : r.z, by = b && r.t >= 0 ? b.y : h.height(r.x, r.z) + C.R, inn = b ? b.mode === 'in' || b.end === 'water' : holed;
       /* 티에서는 모두 같은 자리라 옆에 서서 기다리는 모습으로 */
       let gx = r.x, gz = r.z; if (h.surface(r.x, r.z) === 'tee' && Math.hypot(r.x - h.tee.x, r.z - h.tee.z) < 2) { const n = B.pl.filter(u => u !== N.me).indexOf(r.u), c = Math.cos(r.aim), q = Math.sin(r.aim), o = 2.6 + (n % 3) * 1.5, bk = -.6 + (n > 2 ? -1.7 : 0); gx += c * o + q * bk * -1; gz += q * o + c * bk; }
       const y = h.height(gx, gz); r.g.place(gx, y, gz, r.aim); const cd = Math.hypot(cam.position.x - gx, cam.position.z - gz); let vis = !(holed && !b) && cd < (W.low ? 90 : 170) && cd > 1.6 && G.state !== 'title';
       if (vis && G.pos && (G.state === 'aim' || G.state === 'meter')) { const dx = gx - G.pos.x, dz = gz - G.pos.z, f = dx * Math.sin(G.aim) - dz * Math.cos(G.aim), l = Math.abs(dx * Math.cos(G.aim) + dz * Math.sin(G.aim) - .3); if ((f > 0 && f < 40 && l < .9 + f * .02) || Math.hypot(dx, dz) < 1.5) vis = false; }   // 내 앞을 가리면 숨김
-      r.g.g.visible = vis; const d = cam.position.distanceTo(V.set(bx, by, bz)), sc = Math.max(.0235, d * .0021 * (cam.fov / 50)); r.m.visible = !inn && !(G.pos && Math.hypot(bx - G.pos.x, bz - G.pos.z) < .3 && !b); r.m.scale.setScalar(sc); r.m.position.set(bx, by - C.R + sc, bz); r.tr.face(cam); if (!r.pts.length) r.tr.mesh.visible = false; r.bx = bx; r.bz = bz; r.live = !inn;
+      r.g.g.visible = vis; if (vis) { const w = h.wind, ry = r.g.g.rotation.y, c = Math.cos(ry), n = Math.sin(ry); r.g.tick(dt, w.x * c - w.z * n, w.x * n + w.z * c); } const d = cam.position.distanceTo(V.set(bx, by, bz)), sc = Math.max(.0235, d * .0021 * (cam.fov / 50)); r.m.visible = !inn && !(G.pos && Math.hypot(bx - G.pos.x, bz - G.pos.z) < .3 && !b); r.m.scale.setScalar(sc); r.m.position.set(bx, by - C.R + sc, bz); r.tr.face(cam); if (!r.pts.length) r.tr.mesh.visible = false; r.bx = bx; r.bz = bz; r.live = !inn;
       if (vis && !(b && r.t > .9)) V.set(gx - Math.cos(r.aim) * r.g.bz * .9, y + 2.05, gz - Math.sin(r.aim) * r.g.bz * .9); else V.set(bx, by + Math.max(.25, d * .02), bz); V.project(cam);
       const st = r.tag.style; if (V.z > 1 || Math.abs(V.x) > 1.02 || Math.abs(V.y) > .98 || (inn && !b) || !$('layer').hidden) st.opacity = 0; else { st.opacity = 1; st.transform = `translate(${((V.x + 1) / 2 * innerWidth).toFixed(1)}px,${((1 - V.y) / 2 * innerHeight).toFixed(1)}px) translate(-50%,-100%)`; }
     }
@@ -128,7 +128,7 @@ window.GolfBattle = function (X) {
   let barT = 0, lastS = 0;
   function frame(dt) {
     if (!B.on || !G.round || G.round.mode !== 'b') return; rivals(dt); const t = Date.now(), real = lastS ? Math.min(1.5, (t - lastS) / 1000) : dt; lastS = t;
-    if (G.state === 'aim' || G.state === 'meter' || G.state === 'intro') { const o = Math.ceil(B.left); B.left -= real; if (B.left < 10 && Math.ceil(B.left) !== o && B.left > 0) S.tick(); if (B.left <= 0) { B.left = CLOCK; if (!$('layer').hidden) closeLayer(); toast('시간이 다 되어 자동으로 쳤어요', 1600); X.autoShot(); } }
+    if (G.state === 'aim' || G.state === 'meter' || G.state === 'intro') { const o = Math.ceil(B.left); B.left -= real; if (B.left < 10 && Math.ceil(B.left) !== o && B.left > 0) S.count(); if (B.left <= 0) { B.left = CLOCK; if (!$('layer').hidden) closeLayer(); toast('시간이 다 되어 자동으로 쳤어요', 1600); X.autoShot(); } }
     barT -= dt; if (barT <= 0) { barT = .25; bar(); if (G.state === 'done' && !B.end) { table(); step(.25); } }
   }
   function step(dt) { B.wait += dt; if (B.wait < 3.5) return; const n = G.round.pars.length, busy = B.pl.some(u => u !== N.me && active(N.players.get(u)) && N.players.get(u).f < B.f); if (busy) return; B.wait = -99; if (B.f >= n) finish(); else X.nextHole(); }

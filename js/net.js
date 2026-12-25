@@ -74,7 +74,7 @@ function parse(t) {
   if (!num(v.i, 0, 8) || v.i % 1 || !num(v.k, 0, 30) || !num(v.x, -900, 900) || !num(v.z, -900, 900) || !num(v.q, 0, 1e6)) return null;
   const sc = (Array.isArray(v.c) ? v.c : []).slice(0, 9).filter(x => num(x, 1, 20) && x % 1 === 0); let sh = null; const a = v.h;
   if (Array.isArray(a) && a.length === 9 && a.every(x => typeof x === 'number' && isFinite(x)) && num(a[0], -900, 900) && num(a[1], -900, 900) && num(a[2], -10, 10) && num(a[3], 0, 8) && a[3] % 1 === 0 && num(a[4], 0, 1.1) && num(a[5], -2, 2) && num(a[6], -1, 1) && num(a[7], -1, 1) && num(a[8], 0, 60)) sh = a;
-  return { i: v.i, k: v.k | 0, c: sc, x: v.x, z: v.z, q: v.q, h: sh, m: v.m ? 1 : 0, o: num(v.o, 0, 3) ? v.o | 0 : 0 };
+  return { i: v.i, k: v.k | 0, c: sc, x: v.x, z: v.z, q: v.q, h: sh, m: v.m === 2 ? 2 : v.m ? 1 : 0, o: num(v.o, 0, 3) ? v.o | 0 : 0 };
 }
 /* 새로고침 · 앱 전환으로 다시 열렸을 때 하던 대결로 돌아가기 */
 async function back(nick) { const r = ses.get('room'); if (!r || !ID.test(r.me) || !ID.test(r.id)) return null; ses.set('room', null); N.me = r.me; N.name = name(nick); await load(); const [a, b] = await Promise.all([F.getDoc(D('rm', r.id)), F.getDoc(D('rm', r.id, 'p', r.me))]); if (!a.exists() || !b.exists()) return null; const v = b.data(), R = a.data(); if (!R.st || v.g !== R.g || !R.pl.includes(N.me)) { quiet(F.deleteDoc(D('rm', r.id, 'p', r.me))); return null; } mine = { n: name(v.n), j: v.j, g: v.g, f: v.f, s: v.s }; N.rid = r.id; enter(r.id, true); await online(nick); push(); return { f: v.f, s: parse(v.s) }; }
