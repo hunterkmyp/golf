@@ -268,6 +268,7 @@ class World {
   }
   ribbon(n, c, o) { return new Ribbon(n, c, o); }
   /* ── 매 화면 ── */
+  ballColor(c, e) { this.ball.material.color.set(c); this.ball.material.emissive.set(c).multiplyScalar(.33); }
   setBall(b, vis) { const d = this.cam.position.distanceTo(V1.set(b.x, b.y, b.z)), s = Math.max(.0235, d * .0021 * (this.cam.fov / 50)); this.ball.visible = vis !== false; this.ball.scale.setScalar(s); this.ball.position.set(b.x, b.y - C.R + s, b.z); }
   update(dt, t, ball, moving) {
     const u = this.u, h = this.hole, cp = this.cam.position; u.uTime.value = t; this.sky.position.set(cp.x, 0, cp.z); this.cam.getWorldDirection(V1); const fl = Math.hypot(V1.x, V1.z) + 1e-5, A = this.low ? 13 : 20;

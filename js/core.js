@@ -379,6 +379,13 @@ function solve(hole, pos, aim, ci, wind, target, opt) {
   }
   return best;
 }
-root.GolfCore = { clamp, lerp, sstep, rng, makeNoise, THEMES, CLUBS, LIE, PUTT_RANGES, DT, R, CUP, W, CELL, makeRound, makeHole, step, run, shoot, launch, dropPoint, recommend, rangeFor, solve, treeShape, carryOf, speedFor, FLAT };
+/* 퍼트 경사 읽기: 핀을 똑바로 겨눠 핀을 30cm 지나갈 세기로 굴렸을 때 핀 옆으로 벗어나는 거리(m, + 오른쪽)와 높이 차 */
+function breakAt(hole, pos) {
+  const P = hole.pin, dx = P.x - pos.x, dz = P.z - pos.z, d = Math.hypot(dx, dz), ux = dx / d, uz = dz / d, H = Object.create(hole, { pin: { value: null } }), aim = Math.atan2(dx, -dz), PT = CLUBS[CLUBS.length - 1], w = { x: 0, z: 0 };
+  const go = v => { const b = launch(pos.x, hole.height(pos.x, pos.z), pos.z, aim, PT, v); let off = null, far = 0, n = 0; while (b.mode !== 'stop' && n++ < 2600) { step(b, H, w, null, false); const s = (b.x - pos.x) * ux + (b.z - pos.z) * uz; far = Math.max(far, s); if (off == null && s >= d) off = (b.x - pos.x) * -uz + (b.z - pos.z) * ux; } return { off, far }; };
+  let lo = .2, hi = puttSpeed(d) * 2.2 + 1, r = null; for (let i = 0; i < 11; i++) { const m = (lo + hi) / 2, q = go(m); if (q.far < d + .3) lo = m; else { hi = m; r = q; } }
+  return { d, off: r && r.off != null ? r.off : 0, up: P.y - hole.height(pos.x, pos.z), v: hi, flat: hi * hi / (2 * MU_GREEN * G) };
+}
+root.GolfCore = { breakAt, clamp, lerp, sstep, rng, makeNoise, THEMES, CLUBS, LIE, PUTT_RANGES, DT, R, CUP, W, CELL, makeRound, makeHole, step, run, shoot, launch, dropPoint, recommend, rangeFor, solve, treeShape, carryOf, speedFor, FLAT };
 })(typeof window !== 'undefined' ? window : globalThis);
 if (typeof module !== 'undefined') module.exports = globalThis.GolfCore;

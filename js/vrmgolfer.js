@@ -5,8 +5,19 @@
 const T = THREE, Base = GolfGolfer, { clamp, lerp, sstep } = GolfCore, V = (x, y, z) => new T.Vector3(x, y, z), Q = () => new T.Quaternion();
 const KEY = ['sol', 'dan', 'bada', 'noeul', 'haneul', 'byeol', 'iseul', 'garam'], bytes = {}, first = {}, chars = window.GolfChars = window.GolfChars || {}, wait = {};
 /* 캐릭터 파일은 쓸 때 받음(한 명 약 2MB). script 태그라 file:// 에서도 열림 */
-const need = k => wait[k] || (wait[k] = new Promise((ok, no) => { if (chars[k]) return ok(); const e = document.createElement('script'); e.src = 'js/char_' + k + '.js?v=12'; e.onload = ok; e.onerror = () => { delete wait[k]; no(new Error('캐릭터 파일을 받지 못함: ' + k)); }; document.head.append(e); }));
-const buf = k => { if (!bytes[k]) { const s = atob(chars[k]), u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); bytes[k] = u.buffer; chars[k] = 1; } return bytes[k]; };
+const need = k => wait[k] || (wait[k] = new Promise((ok, no) => { if (chars[k]) return ok(); const e = document.createElement('script'); e.src = 'js/char_' + k + '.js?v=13'; e.onload = ok; e.onerror = () => { delete wait[k]; no(new Error('캐릭터 파일을 받지 못함: ' + k)); }; document.head.append(e); }));
+/* tools/char_pack.py 로 눌러 담은 캐릭터를 원래 GLB 로 되돌림: 성분별 차이값 → 좌표 */
+function unpack(u) {
+  const S = FL.inflateSync(u), n = new DataView(S.buffer, S.byteOffset).getUint32(0, true), { j, c } = JSON.parse(new TextDecoder().decode(S.subarray(4, 4 + n))); let p = 4 + n; const B = new ArrayBuffer(j.buffers[0].byteLength);
+  c.forEach((o, i) => {
+    const at = j.bufferViews[i].byteOffset; if (o.n != null) { new Uint8Array(B, at, o.n).set(S.subarray(p, p + o.n)); p += o.n; return; }
+    const w = +o.t[1], N = o.m, C = o.c, R = o.s || C, mask = w === 4 ? 0xffffffff : (1 << 8 * w) - 1, out = o.lo ? new Float32Array(B, at, N * C) : new (w === 1 ? Uint8Array : w === 2 ? Uint16Array : Uint32Array)(B, at, N * R);
+    for (let k = 0; k < C; k++) { let v = 0; for (let q = 0; q < N; q++) { let z = 0; for (let b = 0; b < w; b++) z |= S[p + b * N + q] << 8 * b; z >>>= 0; v = (v + ((z >>> 1) ^ -(z & 1))) & mask; if (w === 4) v >>>= 0; out[q * R + k] = o.lo ? o.lo[k] + v * o.k[k] : v; } p += w * N; }
+  });
+  let t = new TextEncoder().encode(JSON.stringify(j)); const L = (t.length + 3) & ~3, G = new Uint8Array(28 + L + B.byteLength), D = new DataView(G.buffer); G.fill(32, 20, 20 + L); G.set(t, 20); G.set(new Uint8Array(B), 28 + L);
+  [0x46546c67, 2, G.length, L, 0x4e4f534a].forEach((v, i) => D.setUint32(i * 4, v, true)); D.setUint32(20 + L, B.byteLength, true); D.setUint32(24 + L, 0x004e4942, true); return G.buffer;
+}
+const buf = k => { if (!bytes[k]) { const s = atob(chars[k]), u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); bytes[k] = u[0] === 0x67 && u[1] === 0x6c && u[2] === 0x54 ? u.buffer : unpack(u); chars[k] = 1; } return bytes[k]; };
 /* 한 사람 읽기. 두 번째부터는 모양 · 그림을 함께 씀(대결에서 메모리 절약) */
 async function load(k, o) {
   await need(k);   const L = new GolfVRM.GLTFLoader(); L.register(p => new GolfVRM.VRMLoaderPlugin(p)); const vrm = (await L.parseAsync(buf(k), '')).userData.vrm, F = first[k] || (first[k] = []); let n = 0;
@@ -35,9 +46,12 @@ class Golfer extends Base {
     this.ready = load(k, this.o).then(vrm => {
       if (this.root !== root) return; this.vrm = vrm; cuff(vrm); const H = vrm.humanoid; this.B = {}; this.R = {}; H.normalizedHumanBonesRoot.updateMatrixWorld(true);
       for (const n of Object.keys(H.humanBones)) { const b = this.B[n] = H.getNormalizedBoneNode(n); if (b) this.R[n] = b.getWorldPosition(V(0, 0, 0)); }
-      this.w = {}; root.add(vrm.scene); this.club.visible = true; this.reset = 3; this.key = ''; const l = this.last; if (l) this[l[0]](...l[1]);
+      this.w = {}; this.dye(); root.add(vrm.scene); this.club.visible = true; this.reset = 3; this.key = ''; const l = this.last; if (l) this[l[0]](...l[1]);
     }).catch(e => { console.error(e); if (this.root === root) { this.real = false; for (const c of root.children) c.visible = true; this.key = ''; const l = this.last; if (l) this[l[0]](...l[1]); } });
   }
+  /* 옷 색: 상의 · 하의 그림 위에 색을 곱함(신발 · 피부는 그대로) */
+  tint(c) { if (this.tc === c) return; this.tc = c; this.dye(); }
+  dye() { if (!this.vrm) return; const c = new T.Color(this.tc || '#ffffff'); this.vrm.scene.traverse(m => { if (m.isMesh) for (const q of [].concat(m.material)) if (/(Tops|Bottoms|Onepiece).*CLOTH/.test(q.name) && !q.isOutline) { if (!q._c) { q._c = q.color.clone(); q._s = q.shadeColorFactor.clone(); } q.color.copy(q._c).multiply(c); q.shadeColorFactor.copy(q._s).multiply(c); } }); }
   dispose() { if (this.vrm) { this.root.remove(this.vrm.scene); this.vrm.scene.traverse(m => { if (m.isSkinnedMesh) m.skeleton.dispose(); if (m.isMesh) [].concat(m.material).forEach(q => q.dispose()); }); this.vrm = null; } super.dispose(); }
   place(x, y, z, a) { const p = this.g.position, px = p.x, pz = p.z; super.place(x, y, z, a); if (Math.hypot(p.x - px, p.z - pz) > 1) this.reset = 2; }
   pose(t, k) { this.last = ['pose', [t, k]]; super.pose(t, k); }

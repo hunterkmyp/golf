@@ -18,7 +18,7 @@
 
 ## 골퍼
 - 캐릭터 여덟 명(솔이 · 단이 · 바다 · 노을 · 하늘 · 별이 · 이슬 · 가람, 모두 성인 프로 골퍼이고 이 게임을 위해 만든 인물)은 VRoid Studio로 만들고 VRM으로 내보낸 것. 자동이면 고원 = 솔이 · 이슬, 단풍 = 단이 · 가람, 해안 = 바다 · 하늘, 협곡 = 노을 · 별이(코스 번호가 짝수면 앞, 홀수면 뒤). 능력 차이는 없음
-- `js/char_*.js` 게임용으로 줄인 캐릭터(한 명 약 2MB, 쓸 때만 읽음). 만드는 법: `python tools/vrm_pack.py 원본.vrm js/char_sol.js sol` — 색과 옷 무늬는 `tools/paint_*.py`, 허리선(윗옷 넣어 입기 · 허리띠)은 `tuck` · `belt`
+- `js/char_*.js` 게임용으로 줄인 캐릭터(한 명 약 0.7MB, 쓸 때만 읽음). 만드는 법: `python tools/vrm_pack.py 원본.vrm js/char_sol.js sol` — 색과 옷 무늬는 `tools/paint_*.py`, 허리선(윗옷 넣어 입기 · 허리띠)은 `tuck` · `belt`
 - `js/vrmgolfer.js` 스윙 자세를 VRM 뼈대에 맞춤, 표정, 머리카락 · 치마 흔들림. `js/golfer.js` 는 자세 계산과 클럽, 그리고 캐릭터 파일을 못 받았을 때 쓰는 예비 모델
 - `vendor/vrm.js` three-vrm 3 + GLTFLoader (MIT, `LICENSE-three-vrm.txt`, `LICENSE-three.txt`)
 - VRoid 작업 파일과 원본 VRM은 메인컴 `_vroid/` 에만 있고 저장소에는 올리지 않음
@@ -40,3 +40,8 @@
 - `js/net.js` 통신(Firestore `on` 접속자 · `rm` 방 · `rm/{방}/p` 사람별 공 상태), `js/battle.js` 진행 · 상대 표시, `vendor/firestore.js` Firebase 13.5.1 묶음
 - 치는 순간 방향 · 힘만 보내고 상대 화면에서 같은 물리로 다시 날림. 멈춘 자리는 친 사람 것이 기준
 - js · css 를 고치면 `index.html` 의 `?v=` 숫자를 올릴 것
+
+## 12월 31일에 더한 것
+- `js/goals.js` 도전 과제 · 색 꾸미기 / `js/game.js` 연습 홀(learn · coach) · 경사 도우미(slopeTag) · 다시보기(replay)
+- 캐릭터를 다시 뽑았을 때: `tools/vrm_pack.py` 다음에 `python tools/char_pack.py js/char_이름.js` 로 눌러 담기
+- 보안 켜는 순서: Firebase 콘솔에서 익명 로그인 켜기 → `js/net.js` 의 `KEY` 에 웹 API 키 넣고 배포 → `firestore.secure.rules` 를 규칙으로 게시. 지금은 `firestore.rules` 가 게시되어 있음

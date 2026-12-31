@@ -6,7 +6,7 @@
 <meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="theme-color" content="#1d3a2c">
 <title>버디 브리즈</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='6' fill='%231d3a2c'/><path d='M12 5v22' stroke='%23f5f0e1' stroke-width='2.5'/><path d='M13 5l12 5-12 5z' fill='%23d2402a'/></svg>">
-<link rel="stylesheet" href="css/style.css?v=12">
+<link rel="stylesheet" href="css/style.css?v=13">
 </head>
 <body>
 <canvas id="view"></canvas>
@@ -27,6 +27,9 @@
   <section id="fly" class="paper" hidden><b></b><span></span></section>
   <section id="tour" class="paper" hidden><button data-f="tee">티</button><button data-f="ball">내 공</button><button data-f="green">그린</button><button data-f="back" class="go">돌아가기</button></section>
 </div>
+<section id="slope" class="paper" hidden></section>
+<section id="coach" class="paper" hidden></section>
+<button id="rep" hidden><b></b><span>다시보기 · 누르면 넘어가기</span></button>
 <div id="flash"></div>
 <div id="tags"></div>
 <div id="pf" aria-hidden="true"></div>
@@ -34,16 +37,18 @@
 <div id="toast" role="status"></div>
 <div id="inv" class="paper" role="alertdialog" aria-label="대결 신청" hidden></div>
 <script src="vendor/three.js"></script>
-<script src="js/core.js?v=12"></script>
-<script src="js/sound.js?v=12"></script>
-<script src="js/golfer.js?v=12"></script>
-<script src="vendor/vrm.js?v=12"></script>
-<script src="js/vrmgolfer.js?v=12"></script>
-<script src="js/world.js?v=12"></script>
-<script src="js/fx.js?v=12"></script>
-<script src="js/rank.js?v=12"></script>
-<script src="js/net.js?v=12"></script>
-<script src="js/battle.js?v=12"></script>
-<script src="js/game.js?v=12"></script>
+<script src="js/core.js?v=13"></script>
+<script src="js/sound.js?v=13"></script>
+<script src="js/golfer.js?v=13"></script>
+<script src="vendor/vrm.js?v=13"></script>
+<script src="vendor/inflate.js?v=13"></script>
+<script src="js/vrmgolfer.js?v=13"></script>
+<script src="js/world.js?v=13"></script>
+<script src="js/fx.js?v=13"></script>
+<script src="js/goals.js?v=13"></script>
+<script src="js/rank.js?v=13"></script>
+<script src="js/net.js?v=13"></script>
+<script src="js/battle.js?v=13"></script>
+<script src="js/game.js?v=13"></script>
 </body>
 </html>

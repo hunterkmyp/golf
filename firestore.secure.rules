@@ -1,0 +1,100 @@
+rules_version = '2';
+// 버디 브리즈 (golf-70cfb) — 온라인 순위 + 실시간 대결 · 익명 로그인용(문서마다 u = 만든 사람)
+// 게시 전에: 콘솔에서 익명 로그인 켜기 → js/net.js 의 GOLF_KEY 넣고 배포 → 이 규칙 게시
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ── 온라인 순위: 읽기는 누구나(20건 이하), 새 기록 추가만, 고치기 · 지우기 불가 ──
+    match /rk/{board}/s/{id} {
+      allow get: if true;
+      allow list: if request.query.limit <= 20;
+      allow create: if mine(request.resource.data) && validScore(board, request.resource.data) && notTooFast();
+      allow update, delete: if false;
+    }
+
+    // 마지막으로 순위를 올린 시각(30초에 한 번)
+    match /lim/{uid} {
+      allow read, delete: if false;
+      allow create, update: if signed() && uid == request.auth.uid && request.resource.data.keys().hasOnly(['t']) && request.resource.data.t == request.time
+        && (resource == null || resource.data.t < request.time - duration.value(30, 's'));
+    }
+
+    // ── 접속한 사람: b 0 대기 · 1 혼자 치는 중 · 2 대결 중 ──
+    match /on/{u} {
+      allow list: if request.query.limit <= 40;
+      allow create: if isId(u) && mine(request.resource.data) && validOn(request.resource.data);
+      allow update: if owner() && mine(request.resource.data) && validOn(request.resource.data);
+      allow delete: if owner() || stale();
+    }
+
+    // ── 방 ──
+    match /rm/{r} {
+      allow get: if true;
+      allow list: if request.query.limit <= 30;
+      allow create: if isId(r) && mine(request.resource.data) && validRoom(request.resource.data);
+      allow update: if signed() && validRoom(request.resource.data) && request.resource.data.h == resource.data.h && request.resource.data.u == resource.data.u
+        && (owner() || (request.resource.data.v == '' && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['v', 't'])));   // 남은 대결 신청 거절만
+      allow delete: if owner() || stale();
+
+      // 방 안의 사람마다 문서 하나(자기 공 상태)
+      match /p/{u} {
+        allow get: if true;
+        allow list: if request.query.limit <= 12;
+        allow create: if isId(r) && isId(u) && mine(request.resource.data) && validPlayer(request.resource.data);
+        allow update: if owner() && mine(request.resource.data) && validPlayer(request.resource.data);
+        allow delete: if owner() || stale() || (signed() && get(/databases/$(database)/documents/rm/$(r)).data.u == request.auth.uid);
+      }
+    }
+
+    function signed() { return request.auth != null; }
+    function mine(d) { return signed() && d.u == request.auth.uid; }
+    function owner() { return signed() && resource.data.u == request.auth.uid; }
+    function stale() { return signed() && resource.data.t < request.time - duration.value(10, 'm'); }
+    function notTooFast() { return getAfter(/databases/$(database)/documents/lim/$(request.auth.uid)).data.t == request.time; }
+    function isId(v) { return v.matches('^[a-z0-9]{12}$'); }
+    function isName(v) { return v is string && v.size() >= 1 && v.size() <= 12; }
+
+    function validOn(d) {
+      return d.keys().hasOnly(['n', 'b', 't', 'u']) && d.keys().hasAll(['n', 'b', 't', 'u'])
+        && isName(d.n) && d.b in [0, 1, 2] && d.t == request.time;
+    }
+
+    // h 방장 · n 방장 이름 · s 코스 번호 · c 홀 수 · l 난이도 · st 0 대기 1 경기 중 · g 판 번호 · v 부른 사람 · k 인원 · pl 이번 판 참가자
+    function validRoom(d) {
+      return d.keys().hasOnly(['h', 'n', 's', 'c', 'l', 'st', 'g', 'v', 'k', 'pl', 't', 'u'])
+        && d.keys().hasAll(['h', 'n', 's', 'c', 'l', 'st', 'g', 'v', 'k', 'pl', 't', 'u'])
+        && d.h is string && isId(d.h) && isName(d.n)
+        && d.s is int && d.s >= 1 && d.s <= 999999
+        && d.c in [3, 9] && d.l in [0, 1, 2] && d.st in [0, 1]
+        && d.g is int && d.g >= 0 && d.g <= 9999
+        && d.v is string && (d.v == '' || isId(d.v))
+        && d.k is int && d.k >= 1 && d.k <= 6
+        && d.pl is list && d.pl.size() <= 6
+        && d.t == request.time;
+    }
+
+    // n 이름 · j 들어온 시각 · g 판 번호 · f 끝낸 홀 수 · s 공 상태(JSON 글자)
+    function validPlayer(d) {
+      return d.keys().hasOnly(['n', 'j', 'g', 'f', 's', 't', 'u']) && d.keys().hasAll(['n', 'j', 'g', 'f', 's', 't', 'u'])
+        && isName(d.n) && d.j is int && d.j >= 0
+        && d.g is int && d.g >= 0 && d.g <= 9999
+        && d.f is int && d.f >= 0 && d.f <= 9
+        && d.s is string && d.s.size() <= 500
+        && d.t == request.time;
+    }
+
+    function validScore(board, d) {
+      return d.keys().hasOnly(['n', 'd', 't', 'h', 'lv', 's', 'u'])
+        && d.keys().hasAll(['n', 'd', 't', 'h', 'lv', 's', 'u'])
+        && isName(d.n)
+        && d.d is int && d.t is int && d.h is int && d.lv is int && d.s is int
+        && d.h in [3, 9]
+        && d.lv in [0, 1, 2]
+        && d.s >= 0 && d.s <= 999999
+        && d.t >= d.h && d.t <= d.h * 13
+        && d.t - d.d == d.h * 4
+        && (board == string(d.h) + '-' + string(d.lv)
+          || (d.h == 3 && board.matches('^day[0-9]{6}-[012]$') && board[10:11] == string(d.lv)));
+    }
+  }
+}

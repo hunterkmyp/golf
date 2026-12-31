@@ -2,6 +2,8 @@
    바뀐 문서만 받아 오므로 사용량이 적음. 라이브러리(vendor/firestore.js)는 온라인일 때만 불러옴 */
 (function () {
 'use strict';
+/* 익명 로그인 스위치: Firebase 웹 API 키(공개해도 되는 식별값)를 넣으면 켜짐. 켤 때는 콘솔에서 익명 로그인을 켜고 firestore.secure.rules 를 함께 게시할 것 */
+const KEY = window.GOLF_KEY || '';
 const HB_ON = 40e3, HB_ROOM = 25e3, HB_P = 20e3, MAX = 6, PROJECT = 'golf-70cfb';
 const ID = /^[a-z0-9]{12}$/, rid = () => Array.from(crypto.getRandomValues(new Uint8Array(12)), v => 'abcdefghijklmnopqrstuvwxyz0123456789'[v % 36]).join('');
 const ses = { get(k) { try { return JSON.parse(sessionStorage.getItem('game.golf.' + k)); } catch (e) { return null; } }, set(k, v) { try { v == null ? sessionStorage.removeItem('game.golf.' + k) : sessionStorage.setItem('game.golf.' + k, JSON.stringify(v)); } catch (e) {} } };
@@ -18,18 +20,22 @@ const clock = s => { if (s.metadata.fromCache || s.metadata.hasPendingWrites) re
 function load() {
   if (N.ready) return Promise.resolve(); if (loading) return loading;
   return loading = new Promise((ok, no) => { if (window.FB) return ok(); const s = document.createElement('script'); s.src = 'vendor/firestore.js'; s.onload = ok; s.onerror = () => no(new Error('load')); document.head.append(s); })
-    .then(() => { F = window.FB; const app = F.initializeApp({ projectId: PROJECT }); db = F.getFirestore(app); if (window.GOLF_EMU) F.connectFirestoreEmulator(db, ...window.GOLF_EMU); N.ready = true; tick = setInterval(beat, 5000); })
+    .then(() => { F = window.FB; const app = F.initializeApp(KEY ? { projectId: PROJECT, apiKey: KEY } : { projectId: PROJECT }); db = F.getFirestore(app); if (window.GOLF_EMU) F.connectFirestoreEmulator(db, ...window.GOLF_EMU); return KEY ? sign(app) : 0; }).then(() => { N.ready = true; tick = setInterval(beat, 5000); })
     .catch(e => { loading = null; throw e; });
 }
+async function sign(app) { const a = F.initializeAuth(app, { persistence: [F.browserLocalPersistence, F.inMemoryPersistence] }); if (window.GOLF_EMU) F.connectAuthEmulator(a, 'http://127.0.0.1:9099', { disableWarnings: true }); await a.authStateReady(); const u = a.currentUser || (await F.signInAnonymously(a)).user; N.uid = u.uid; auth = a; N.tok = await u.getIdToken(); }
+let auth = null; const own = o => N.uid ? Object.assign(o, { u: N.uid }) : o;   // 내가 만든 문서라는 표시
+/* 순위 올리기(로그인 켰을 때): 기록과 마지막 올린 시각을 한꺼번에 써서 연달아 올리기를 막음 */
+async function score(b, e) { await load(); const w = F.writeBatch(db); w.set(F.doc(F.collection(db, 'rk', b, 's')), own(Object.assign({}, e))); w.set(D('lim', N.uid), { t: F.serverTimestamp() }); await w.commit(); }
 /* 접속 표시 켜기 */
 async function online(nick) { await load(); N.name = name(nick); lastOn = 0; beat(); if (!subs.inv) subs.inv = F.onSnapshot(F.query(F.collection(db, 'rm'), F.where('v', '==', N.me), F.limit(3)), s => { const d = s.docs.map(x => ({ id: x.id, ...x.data({ serverTimestamps: 'estimate' }) })).filter(r => r.v === N.me && now() - ms(r.t) < 70e3 && r.id !== N.rid && ID.test(r.id)); N.invite = d[0] ? { id: d[0].id, n: name(d[0].n), c: d[0].c === 9 ? 9 : 3, l: [0, 1, 2].includes(d[0].l) ? d[0].l : 1 } : null; emit('invite', N.invite); }, () => stop('inv')); }
-function writeOn() { lastOn = Date.now(); return quiet(F.setDoc(D('on', N.me), { n: N.name, b: N.rid ? 2 : N.busy, t: F.serverTimestamp() })); }
+function writeOn() { lastOn = Date.now(); return quiet(F.setDoc(D('on', N.me), own({ n: N.name, b: N.rid ? 2 : N.busy, t: F.serverTimestamp() }))); }
 function beat() {
   if (!N.ready || !N.name) return; const t = Date.now();
   if (!document.hidden && t - lastOn > HB_ON) writeOn();
   if (N.room && N.room.h === N.me && t - lastRoom > HB_ROOM) patch({});
   if (N.rid && mine && t - lastP > HB_P) push();
-  if (N.rid) emit('beat');
+  if (N.rid) emit('beat'); if (auth && auth.currentUser) auth.currentUser.getIdToken().then(t => { N.tok = t; }, () => {});
 }
 function setBusy(b) { if (N.busy === b) return; N.busy = b; if (N.ready && N.name && !N.rid) writeOn(); }
 /* 대기실: 접속자와 방 목록 */
@@ -42,7 +48,7 @@ const clampLv = l => [0, 1, 2].includes(l) ? l : 1;
 const livePeople = () => N.people.filter(p => now() - p.t < 100e3), liveRooms = () => N.rooms.filter(r => now() - r.t < 70e3);
 
 /* 방 */
-function patch(o) { if (!N.room) return Promise.resolve(); lastRoom = Date.now(); const r = Object.assign({}, N.room, o); Object.assign(N.room, o); return quiet(F.setDoc(D('rm', N.rid), { h: r.h, n: r.n, s: r.s, c: r.c, l: r.l, st: r.st, g: r.g, v: r.v, k: r.k, pl: r.pl, t: F.serverTimestamp() })); }
+function patch(o) { if (!N.room) return Promise.resolve(); lastRoom = Date.now(); const r = Object.assign({}, N.room, o); Object.assign(N.room, o); return quiet(F.setDoc(D('rm', N.rid), own({ h: r.h, n: r.n, s: r.s, c: r.c, l: r.l, st: r.st, g: r.g, v: r.v, k: r.k, pl: r.pl, t: F.serverTimestamp() }))); }
 async function create(o) { const id = rid(); N.rid = id; N.room = Object.assign({ h: N.me, n: N.name, s: 1, c: 3, l: 1, st: 0, g: 0, v: '', k: 1, pl: [] }, o); await patch({}); return enter(id); }
 async function join(id) { if (!ID.test(id)) return 'gone'; const d = await F.getDoc(D('rm', id)); if (!d.exists()) return 'gone'; const r = d.data(); if (now() - ms(r.t) > 90e3) return 'gone'; if (r.k >= MAX) return 'full'; N.rid = id; N.room = null; return enter(id); }
 function enter(id, keep) {
@@ -60,7 +66,7 @@ function enter(id, keep) {
   }, e => emit('fail', e.code));
   return 'ok';
 }
-function push(o) { if (!mine || !N.rid) return; if (o) Object.assign(mine, o); lastP = Date.now(); return quiet(F.setDoc(D('rm', N.rid, 'p', N.me), Object.assign({}, mine, { t: F.serverTimestamp() }))); }
+function push(o) { if (!mine || !N.rid) return; if (o) Object.assign(mine, o); lastP = Date.now(); return quiet(F.setDoc(D('rm', N.rid, 'p', N.me), own(Object.assign({}, mine, { t: F.serverTimestamp() })))); }
 function leave() {
   const id = N.rid, host = N.room && N.room.h === N.me; if (!id) return; stop('room'); stop('p'); N.rid = ''; ses.set('room', null);
   quiet(F.deleteDoc(D('rm', id, 'p', N.me))); if (host) { for (const [k, p] of N.players) if (p.gone === false && Date.now() - p.seen > 60e3) quiet(F.deleteDoc(D('rm', id, 'p', k))); quiet(F.deleteDoc(D('rm', id))); }
@@ -78,8 +84,8 @@ function parse(t) {
 /* 새로고침 · 앱 전환으로 다시 열렸을 때 하던 대결로 돌아가기 */
 async function back(nick) { const r = ses.get('room'); if (!r || !ID.test(r.me) || !ID.test(r.id)) return null; ses.set('room', null); N.me = r.me; N.name = name(nick); await load(); const [a, b] = await Promise.all([F.getDoc(D('rm', r.id)), F.getDoc(D('rm', r.id, 'p', r.me))]); if (!a.exists() || !b.exists()) return null; const v = b.data(), R = a.data(); if (!R.st || v.g !== R.g || !R.pl.includes(N.me)) { quiet(F.deleteDoc(D('rm', r.id, 'p', r.me))); return null; } mine = { n: name(v.n), j: v.j, g: v.g, f: v.f, s: v.s }; N.rid = r.id; enter(r.id, true); await online(nick); push(); return { f: v.f, s: parse(v.s) }; }
 /* 화면을 떠날 때: 접속 표시와 기다리던 방을 지움(경기 중이면 돌아올 수 있게 남김) */
-const bye = p => { if (window.GOLF_EMU) return; try { fetch(`https://firestore.googleapis.com/v1/projects/${PROJECT}/databases/(default)/documents/${p}`, { method: 'DELETE', keepalive: true }).catch(() => {}); } catch (e) {} };
+const bye = p => { if (window.GOLF_EMU) return; try { fetch(`https://firestore.googleapis.com/v1/projects/${PROJECT}/databases/(default)/documents/${p}`, { method: 'DELETE', keepalive: true, headers: N.tok ? { Authorization: 'Bearer ' + N.tok } : {} }).catch(() => {}); } catch (e) {} };
 addEventListener('pagehide', () => { if (!N.ready || !N.name) return; bye('on/' + N.me); if (N.rid && !(N.room && N.room.st)) { bye(`rm/${N.rid}/p/${N.me}`); if (N.room && N.room.h === N.me) bye('rm/' + N.rid); } });
 document.addEventListener('visibilitychange', () => { if (!N.ready || !N.name) return; if (document.hidden) { if (!N.rid) quiet(F.deleteDoc(D('on', N.me))); lastOn = 0; } else { const t = Date.now(); seenRoom = t; for (const p of N.players.values()) { p.seen = t; p.moved = t; } lastOn = 0; beat(); if (N.rid) push(); } });
-window.GolfNet = Object.assign(N, { load, online, setBusy, lobby, livePeople, liveRooms, create, join, leave, patch, push, invite: null, decline, back, hostSilent: () => Date.now() - seenRoom > 70e3 });
+window.GolfNet = Object.assign(N, { secure: !!KEY, score, load, online, setBusy, lobby, livePeople, liveRooms, create, join, leave, patch, push, invite: null, decline, back, hostSilent: () => Date.now() - seenRoom > 70e3 });
 })();
