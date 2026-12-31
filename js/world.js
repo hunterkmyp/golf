@@ -182,7 +182,9 @@ class World {
     cup.rotation.x = rim.rotation.x = -Math.PI / 2; cup.position.y = .012; rim.position.y = .013; this.cup = new T.Group(); this.cup.add(cup, rim); f.add(pole, this.cloth); this.scene.add(f, this.cup);
     this.tees = new T.Group(); for (const s of [-1, 1]) { const m = new T.Mesh(new T.SphereGeometry(.09, 14, 10), L({ color: 0xd9432a })); m.position.set(s * 2.2, .07, 0); m.castShadow = true; this.tees.add(m); } this.scene.add(this.tees);
     this.aim = new Ribbon(90, 0xffffff, .9); this.trail = new Ribbon(260, 0xfff3c4, .75); this.scene.add(this.aim.mesh, this.trail.mesh);
-    this.ring = new T.Mesh(new T.RingGeometry(.82, 1, 40), new T.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: .9, depthTest: false, side: T.DoubleSide })); this.ring.rotation.x = -Math.PI / 2; this.ring.renderOrder = 6; this.scene.add(this.ring);
+    this.dots = new Dots(90); this.scene.add(this.dots.mesh);
+    /* 착지 표적: 바닥에 눕힌 과녁(두 겹 고리 + 십자 + 가운데 점) */
+    this.ring = new T.Mesh(new T.PlaneGeometry(2.4, 2.4), new T.ShaderMaterial({ transparent: true, depthTest: false, depthWrite: false, side: T.DoubleSide, uniforms: { c: { value: col(0xe8472c) } }, vertexShader: 'varying vec2 vU; void main(){ vU=(uv-.5)*2.4; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }', fragmentShader: 'uniform vec3 c; varying vec2 vU; float b(float d,float w){ return 1.-smoothstep(w,w+.05,abs(d)); } void main(){ float d=length(vU), x=min(abs(vU.x),abs(vU.y)), k=step(.72,d)*step(d,1.14); float w=max(max(b(d-.9,.13),b(d-.45,.1)),max(1.-smoothstep(.2,.25,d),b(x,.1)*k)), r=max(max(b(d-.9,.07),b(d-.45,.045)),max(1.-smoothstep(.13,.18,d),b(x,.045)*k)); if(w<.02) discard; gl_FragColor=vec4(mix(vec3(1.),c,r),w*.95); }' })); this.ring.rotation.x = -Math.PI / 2; this.ring.renderOrder = 6; this.scene.add(this.ring);
     this.golfer = new GolfGolfer({ line: true, shadow: true }); this.scene.add(this.golfer.g);
     // 새 · 오리 · 사슴
     this.birds = []; const bg = new T.BufferGeometry(); bg.setAttribute('position', new T.Float32BufferAttribute([0, 0, -.22, .75, .05, .1, 0, 0, .2], 3)); bg.computeVertexNormals(); const bm = new T.MeshBasicMaterial({ color: 0x39423f, side: T.DoubleSide });
@@ -222,7 +224,7 @@ class World {
     // 동물
     const r = rng(h.seed + 9), pond = h.ponds[0]; this.ducks.forEach(d => { d.g.visible = !!pond; d.fly = 0; d.a = r() * 6.28; });
     this.deer.forEach((d, i) => { d.g.visible = false; if (id === 'desert') return; for (let k = 0; k < 40; k++) { const s = h.len * (.3 + r() * .6), p = h.at(s), o = (r() < .5 ? -1 : 1) * (h.wBase + 5 + r() * 9), x = p.x - p.dz * o, z = p.z + p.dx * o; if (h.surface(x, z) !== 'rough' || h.trees.some(t => Math.hypot(t.x - x, t.z - z) < 3)) continue; d.x = x; d.z = z; d.yaw = r() * 6.28; d.flee = 0; d.ph = r() * 9; d.g.visible = true; break; } });
-    this.trail.set([]); this.aim.set([]); this.ring.visible = false;
+    this.trail.set([]); this.aim.set([]); this.dots.set([]); this.ring.visible = false;
   }
   mkFar(h, K, G) {
     const n = C.makeNoise(h.seed ^ 99), cz = (h.minZ + h.maxZ) / 2, hz = (h.maxZ - h.minZ) / 2, per = [], st = 10; const xs = C.W / 2;
@@ -294,6 +296,13 @@ class Ribbon {
   set(p) { this.pts = p.length > this.n ? p.slice(-this.n) : p; }
   face(cam) { const P = this.pts, n = P.length; this.mesh.visible = n > 1; if (n < 2) return; for (let i = 0; i < this.n; i++) { const q = P[Math.min(i, n - 1)], a = P[Math.max(0, Math.min(i, n - 1) - 1)], b = P[Math.min(n - 1, i + 1)]; V1.set(b[0] - a[0], b[1] - a[1], b[2] - a[2]); V2.set(cam.position.x - q[0], cam.position.y - q[1], cam.position.z - q[2]); const d = V2.length(); V1.cross(V2).normalize().multiplyScalar(this.w * Math.max(d, 1.5)); const k = i * 6; this.p[k] = q[0] + V1.x; this.p[k + 1] = q[1] + V1.y; this.p[k + 2] = q[2] + V1.z; this.p[k + 3] = q[0] - V1.x; this.p[k + 4] = q[1] - V1.y; this.p[k + 5] = q[2] - V1.z; this.a[i * 2] = this.a[i * 2 + 1] = (q[3] == null ? 1 : q[3]) * Math.min(1, d / 2.5); }
     this.mesh.geometry.attributes.position.needsUpdate = this.mesh.geometry.attributes.aA.needsUpdate = true; }
+}
+
+/* 예상 궤적 점선: 멀어도 같은 크기로 보이는 둥근 점 */
+class Dots {
+  constructor(n) { this.n = n; const g = new T.BufferGeometry(); this.p = new Float32Array(n * 3); this.a = new Float32Array(n); g.setAttribute('position', new T.BufferAttribute(this.p, 3)); g.setAttribute('aA', new T.BufferAttribute(this.a, 1));
+    this.mesh = new T.Points(g, new T.ShaderMaterial({ transparent: true, depthWrite: false, depthTest: false, uniforms: { s: { value: Math.min(devicePixelRatio || 1, 2) * 9 } }, vertexShader: 'attribute float aA; uniform float s; varying float vA; void main(){ vA=aA; vec4 q=modelViewMatrix*vec4(position,1.); gl_Position=projectionMatrix*q; gl_PointSize=s*mix(.7,1.25,clamp(6./-q.z,0.,1.)); }', fragmentShader: 'varying float vA; void main(){ float d=length(gl_PointCoord-.5)*2.; if(d>1.) discard; gl_FragColor=vec4(mix(vec3(1.,.96,.78),vec3(.11,.18,.14),smoothstep(.58,.72,d)),vA*(1.-smoothstep(.88,1.,d))); }' })); this.mesh.frustumCulled = false; this.mesh.renderOrder = 5; this.set([]); }
+  set(q) { const n = Math.min(this.n, q.length); for (let i = 0; i < n; i++) { this.p[i * 3] = q[i][0]; this.p[i * 3 + 1] = q[i][1]; this.p[i * 3 + 2] = q[i][2]; this.a[i] = q[i][3]; } const g = this.mesh.geometry; g.setDrawRange(0, n); g.attributes.position.needsUpdate = g.attributes.aA.needsUpdate = true; this.mesh.visible = n > 0; }
 }
 
 /* 잎 카드 묶음 → 도형 */

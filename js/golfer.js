@@ -160,9 +160,38 @@ class Golfer {
     this.g.rotation.y = Math.PI / 2 - aim; const bx = this.bx, bz = this.bz; this.g.position.set(x - (s * bx + c * bz), y, z - (-c * bx + s * bz)); }
   /* 표정 0 보통 · 2 웃음 · 3 시무룩, 초 */
   mood(k, sec, hop) { this.md = k; this.mt = sec; this.hopT = hop ? sec : 0; }
+  /* 실제 스윙의 기준 자세(P1 어드레스 ~ P10 피니시)를 이은 표. 손 위치는 두 어깨 가운데에서 잰 값(m), 뒤 셋은 클럽이 뻗는 방향. +X 목표 쪽 · +Y 위 · +Z 공 쪽
+     몸 회전은 투어 선수 측정값에 맞춤: 톱 가슴 약 -95° 골반 -40°, 임팩트 골반 +40° 가슴 +30° */
+  real10(t, k) {
+    const c = this.clubId, P = this.putter, D = c === '1W', wood = D || c === '3W', X = this.fit + c; const dn = this.lag && this.top != null; if ((t !== 0 || dn) && this._lk !== X) { const l = this.lag, tp = this.top; this.lag = false; this.real10(0, 1); this.lag = l; this.top = tp; }
+    const lean0 = this.lean + (P ? .2 : .2), feet = P ? .12 : D ? .205 : wood ? .185 : c === 'SW' || c === 'PW' ? .135 : .165, side0 = D ? -.09 : wood ? -.05 : 0;
+    let sh = 0, hip = 0, w = D ? -.015 : 0, knee = P ? .03 : .042, load = 0, drive = 0, heel = 0, lk = 0, up = 0, side = side0, lean = lean0, q = -t, b = 0, f = 0;
+    if (P) { sh = t * .3 * k; }
+    else if (t < 0 || dn && t === 0) {
+      q *= k; sh = lerp(-1.02 * q / .5, -2.05, sstep(.3, 1, q)); if (q < .3) sh = -2.04 * q; hip = -.7 * sstep(.08, 1, q); w += -.05 * sstep(0, .8, q); load = sstep(.1, 1, q); heel = .12 * sstep(.65, 1, q);
+      if (this.lag) {   // 다운스윙: 골반 → 가슴 → 손 → 클럽 순서로 풀림
+        if (this.top == null) this.top = q; const tp = Math.max(this.top, .05); b = sstep(0, Math.min(.3, tp * .8), tp - q); const d = sstep(0, 1, q / tp), d2 = sstep(-.05, 1, q / tp);
+        hip = lerp(hip, lerp(.68, -.7 * tp, d ** 1.25), b); sh = lerp(sh, lerp(.58, -2.05 * tp, d2), b); w = lerp(w, lerp(.075, w, d), b); drive = (1 - d) * .5 * b; load *= lerp(1, d, b); heel *= lerp(1, d, b); side = lerp(side, -.17, (1 - d) * b);
+      }
+    } else if (t > 0) {
+      f = t * k; hip = lerp(.68, 1.5, sstep(0, .7, f)); sh = lerp(.58, 2.2, sstep(-.12, .95, f)); w = lerp(.075, .125, sstep(0, .7, f)); drive = lerp(.5, 1, sstep(0, .6, f)); knee = lerp(.042, .008, sstep(.2, .9, f)); side = lerp(-.17, 0, sstep(.25, .8, f)); lean = lean0 * (1 - .9 * sstep(.25, 1, f)); lk = sstep(.3, .8, f); up = sstep(.2, 1, f);
+    }
+    if (!this.lag) this.top = null; const key = ['r', t, k, X, this.lag, this.top].join(); if (key === this.key) return; this.key = key;
+    this.body({ hp: V(w, .935 - knee, -.045 - lean * .19), lean, tilt: .82, side, hip, sh, load, drive, heel, head: [lerp(lean + .12, .02, lk), lerp(clamp(sh * .16, -.3, .1), 1.4, lk), side * -.3], up, feet }, at => {
+      const M = at(0, .402, 0), B = V(this.bx - (D ? .055 : P ? .02 : .03), .03, this.bz), ang = P ? .16 : D ? .36 : wood ? .3 : .24, R = P ? .455 : .475, h0 = V(D ? .03 : P ? 0 : .015, -Math.cos(ang) * R, Math.sin(ang) * R), n = V(0, .5, .8).normalize();
+      if (t === 0 && !dn) { this._lk = X; this._ln = B.distanceTo(M.clone().add(h0)); }
+      const aim = h => { const d = B.clone().sub(M).sub(h).normalize(); return [h.x, h.y, h.z, d.x, d.y, d.z]; }, a0 = aim(h0); let r;
+      if (P) { const r0 = new T.Quaternion().setFromAxisAngle(n, t * .5 * k), h = h0.clone().applyQuaternion(r0), d = V(a0[3], a0[4], a0[5]).applyQuaternion(r0); r = [h.x, h.y, h.z, d.x, d.y, d.z]; }
+      else { const im = aim(h0.clone().add(V(.055, .012, 0)));
+        const BACK = [[0, ...a0], [.27, -.235, -.36, .16, -.99, .02, .06], [.55, -.35, -.09, .13, -.24, .9, -.36], [.8, -.31, .12, .0, .45, .8, -.4], [1.05, -.235, .23, -.10, .92, .2, -.32]];
+        const DOWN = [[0, ...im], [.13, -.05, -.42, .13, -.55, -.80, .25], [.3, -.17, -.35, .14, -.97, .16, -.2], [.6, -.31, -.08, .09, .05, .86, -.5], [.82, -.30, .11, .0, .6, .68, -.42], [1.05, -.235, .23, -.10, .92, .2, -.32]];
+        const THRU = [[0, ...im], [.09, .15, -.415, .14, .5, -.82, .28], [.2, .275, -.33, .15, .98, .0, .12], [.42, .36, -.04, .11, .42, .86, -.28], [.68, .27, .17, -.03, -.35, .75, -.55], [1, .165, .245, -.12, -.80, .06, .50]];
+        if (t > 0) r = curve(THRU, f); else { r = curve(BACK, q); if (b > 0) { const e = curve(DOWN, q); r = r.map((v, i) => lerp(v, e[i], b)); } } }
+      const cd = V(r[3], r[4], r[5]).normalize(); return { H: M.add(V(r[0], r[1], r[2])), cd, cx: n.clone().cross(cd).normalize(), len: this._ln }; });
+  }
   /* t: 0 준비 · -1 백스윙 끝 · 0+ 임팩트 뒤 · 1 마무리 */
   pose(t, k) {
-    k = k == null ? 1 : k; this.standing = false; const P = this.putter; let phi, cock, sh, hip, w;
+    k = k == null ? 1 : k; this.standing = false; if (this.real) return this.real10(t, k); const P = this.putter; let phi, cock, sh, hip, w;
     /* knee(무릎 굽힘) · load(백스윙 때 왼무릎이 안으로) · drive(다운스윙 때 오른무릎이 목표 쪽으로) · heel(왼발 뒤꿈치) */
     let knee = .05, load = 0, drive = 0, heel = 0;
     if (P) { phi = t * .55 * k; cock = 0; sh = t * .28 * k; hip = 0; w = 0; knee = .035; }

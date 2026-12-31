@@ -288,8 +288,8 @@ function step(b, hole, wind, ev, trees) {
     if (d < CUP) {
       const v = Math.hypot(b.vx, b.vz), lim = 2.7 * (1 - .55 * Math.pow(d / CUP, 2));   // 가운데로 갈수록 빨라도 들어감
       if (v < lim) { b.mode = 'in'; b.end = 'in'; b.x = hole.pin.x; b.z = hole.pin.z; b.y = hole.pin.y - .08; ev && ev('in'); }
-      else if (!b.lip) { b.lip = true; const s = ((b.x - hole.pin.x) * b.vz - (b.z - hole.pin.z) * b.vx) > 0 ? 1 : -1, a = s * .5 * d / CUP, c = Math.cos(a), n = Math.sin(a), x = b.vx * c - b.vz * n; b.vz = (b.vx * n + b.vz * c) * .72; b.vx = x * .72; ev && ev('lip'); }
-    }
+      else if (!b.lip) { b.lip = 1; const s = ((b.x - hole.pin.x) * b.vz - (b.z - hole.pin.z) * b.vx) > 0 ? 1 : -1, a = s * .5 * d / CUP, c = Math.cos(a), n = Math.sin(a), x = b.vx * c - b.vz * n; b.vz = (b.vx * n + b.vz * c) * .72; b.vx = x * .72; }
+    } else if (b.lip === 1) { b.lip = 2; ev && ev('lip'); }     // 컵을 완전히 벗어난 뒤에만 알림(스친 뒤 들어가면 알리지 않음)
   }
 }
 function segDist(ax, az, bx, bz, px, pz) { const ux = bx - ax, uz = bz - az, l = ux * ux + uz * uz, t = l > 0 ? clamp(((px - ax) * ux + (pz - az) * uz) / l, 0, 1) : 0; return Math.hypot(px - ax - ux * t, pz - az - uz * t); }

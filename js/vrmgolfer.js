@@ -5,7 +5,7 @@
 const T = THREE, Base = GolfGolfer, { clamp, lerp, sstep } = GolfCore, V = (x, y, z) => new T.Vector3(x, y, z), Q = () => new T.Quaternion();
 const KEY = ['sol', 'dan', 'bada', 'noeul', 'haneul', 'byeol', 'iseul', 'garam'], bytes = {}, first = {}, chars = window.GolfChars = window.GolfChars || {}, wait = {};
 /* 캐릭터 파일은 쓸 때 받음(한 명 약 2MB). script 태그라 file:// 에서도 열림 */
-const need = k => wait[k] || (wait[k] = new Promise((ok, no) => { if (chars[k]) return ok(); const e = document.createElement('script'); e.src = 'js/char_' + k + '.js?v=11'; e.onload = ok; e.onerror = () => { delete wait[k]; no(new Error('캐릭터 파일을 받지 못함: ' + k)); }; document.head.append(e); }));
+const need = k => wait[k] || (wait[k] = new Promise((ok, no) => { if (chars[k]) return ok(); const e = document.createElement('script'); e.src = 'js/char_' + k + '.js?v=12'; e.onload = ok; e.onerror = () => { delete wait[k]; no(new Error('캐릭터 파일을 받지 못함: ' + k)); }; document.head.append(e); }));
 const buf = k => { if (!bytes[k]) { const s = atob(chars[k]), u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); bytes[k] = u.buffer; chars[k] = 1; } return bytes[k]; };
 /* 한 사람 읽기. 두 번째부터는 모양 · 그림을 함께 씀(대결에서 메모리 절약) */
 async function load(k, o) {
@@ -47,8 +47,8 @@ class Golfer extends Base {
   off(a, b, q) { return this.R[b].clone().sub(this.R[a]).applyQuaternion(q); }
   body(b, grip) {
     if (!this.real) return super.body(b, grip); if (!this.vrm) return;
-    const { lean, hip, sh, hp } = b, st = this.standing, X = V(1, 0, 0), qh = Q().setFromEuler(new T.Euler(lean * .55, hip, 0, 'YXZ')), ax = V(0, Math.cos(lean), Math.sin(lean)), qt = Q().setFromUnitVectors(V(0, 1, 0), ax).multiply(Q().setFromAxisAngle(V(0, 1, 0), sh * .8));
-    this.w = {}; const P = { hips: V(hp.x, hp.y - (st ? .012 : .028), hp.z) }; this.B.hips.position.copy(P.hips); this.rot('hips', qh, '-');
+    const { lean, hip, sh, hp } = b, st = this.standing, X = V(1, 0, 0), qh = Q().setFromEuler(new T.Euler(lean * (b.tilt || .55), hip, 0, 'YXZ')), ax = V(b.side || 0, Math.cos(lean), Math.sin(lean)).normalize(), qt = Q().setFromUnitVectors(V(0, 1, 0), ax).multiply(Q().setFromAxisAngle(V(0, 1, 0), sh * .8));
+    this.w = {}; const P = { hips: V(hp.x, hp.y - (st ? .012 : .022), hp.z) }; this.B.hips.position.copy(P.hips); this.rot('hips', qh, '-');
     let pv = 'hips'; for (const [n, k] of [['spine', .1], ['chest', .55], ['upperChest', 1]]) { P[n] = P[pv].clone().add(this.off(pv, n, this.w[pv])); this.rot(n, qh.clone().slerp(qt, k), pv); pv = n; }
     P.neck = P.upperChest.clone().add(this.off('upperChest', 'neck', qt)); const qd = Q().setFromEuler(new T.Euler(b.head[0], b.head[1], b.head[2], 'YXZ')); this.rot('neck', qt.clone().slerp(qd, .5), 'upperChest'); this.rot('head', qd, 'neck');
     const mid = P.upperChest.clone().add(this.off('upperChest', 'leftUpperArm', qt)).lerp(P.upperChest.clone().add(this.off('upperChest', 'rightUpperArm', qt)), .5), at = (x, y, z) => V(x, y - .402, z).applyQuaternion(qt).add(mid);
