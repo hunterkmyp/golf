@@ -15,6 +15,7 @@ const CHECK = {
   rec(v) { return Array.isArray(v) ? v.map(obj).filter(e => [3, 9].includes(e.n) && int(e.t, e.n === 3 ? 5 : 16, e.n * 13, 0) && e.d === e.t - e.n * 4 && int(e.seed, 1, 999999, 0) && [0, 1, 2].includes(e.lv) && ['n', 's', 'd', 'w'].includes(e.mode) && int(e.day, 20200101, 21001231, 0)).map(({ d, t, n, seed, lv, mode, day }) => ({ d, t, n, seed, lv, mode, day })).slice(0, 60) : []; },
   goals(v) { v = obj(v); const on = obj(v.on), n = obj(v.n), u = obj(v.use), q = { on: {}, n: {}, use: {} }; for (const a of GolfGoals.A) { if (on[a.k] === 1) q.on[a.k] = 1; if (a.m && Array.isArray(n[a.k])) q.n[a.k] = n[a.k].filter(x => int(x, 0, 99, -1) >= 0).slice(0, a.m); } for (const t of ['ball', 'trail', 'wear']) q.use[t] = int(u[t], 0, 20, 0); return q; },
   tot: v => pick(v, TOT), putt: v => ({ b: int(obj(v).b, 0, 999, 0) }), days(v) { v = obj(v); return { last: int(v.last, 0, 21001231, 0), n: int(v.n, 0, 9999, 0), b: int(v.b, 0, 9999, 0) }; },
+  bat(v) { v = obj(v); const n = int(v.n, 0, 1e6, 0); return { n, w: int(v.w, 0, n, 0) }; }, room(v) { v = obj(v); return { c: v.c === 9 ? 9 : 3, l: int(v.l, 0, 2, 1) }; },
   nick: v => typeof v === 'string' ? v.slice(0, 12) : '', learned: v => v ? 1 : 0,
   mine: v => Array.isArray(v) ? v.filter(x => typeof x === 'string' && /^(rk|pt)\/[\w-]{1,20}\/s\/[A-Za-z0-9]{10,40}$/.test(x)).slice(-60) : [],
 };

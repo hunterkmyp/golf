@@ -51,7 +51,8 @@ const livePeople = () => N.people.filter(p => now() - p.t < 100e3), liveRooms = 
 
 /* 방 */
 function patch(o) { if (!N.room) return Promise.resolve(); lastRoom = Date.now(); const r = Object.assign({}, N.room, o); Object.assign(N.room, o); return quiet(F.setDoc(D('rm', N.rid), own({ h: r.h, n: r.n, s: r.s, c: r.c, l: r.l, st: r.st, g: r.g, v: r.v, k: r.k, pl: r.pl, t: F.serverTimestamp() }))); }
-async function create(o) { const id = rid(); N.rid = id; N.room = Object.assign({ h: N.me, n: N.name, s: 1, c: 3, l: 1, st: 0, g: 0, v: '', k: 1, pl: [] }, o); await patch({}); return enter(id); }
+async function create(o) { const id = rid(); N.rid = id; N.room = Object.assign({ h: N.me, n: N.name, s: 1, c: 3, l: 1, st: 0, g: 0, v: '', k: 1, pl: [] }, o); N.err = ''; const ok = await Promise.race([patch({}).then(() => !N.err), new Promise(r => setTimeout(r, 8000, false))]);
+  if (!ok) { N.rid = ''; N.room = null; quiet(F.deleteDoc(D('rm', id))); throw new Error('create'); } return enter(id); }   // 인터넷이 끊기면 답이 영영 안 오므로 8초까지만 기다림
 async function join(id) { if (!ID.test(id)) return 'gone'; const d = await F.getDoc(D('rm', id)); if (!d.exists()) return 'gone'; const r = d.data(); if (now() - ms(r.t) > 90e3) return 'gone'; if (r.k >= MAX) return 'full'; N.rid = id; N.room = null; return enter(id); }
 function enter(id, keep) {
   N.players = new Map(); seenRoom = Date.now(); ses.set('room', { me: N.me, id });
@@ -72,7 +73,7 @@ function push(o) { if (!mine || !N.rid) return; if (o) Object.assign(mine, o); l
 function leave() {
   const id = N.rid, host = N.room && N.room.h === N.me; if (!id) return; stop('room'); stop('p'); N.rid = ''; ses.set('room', null);
   quiet(F.deleteDoc(D('rm', id, 'p', N.me))); if (host) { for (const [k, p] of N.players) if (p.gone === false && Date.now() - p.seen > 60e3) quiet(F.deleteDoc(D('rm', id, 'p', k))); quiet(F.deleteDoc(D('rm', id))); }
-  N.room = null; N.roomGone = false; mine = null; N.players = new Map(); if (N.name) writeOn();
+  N.room = null; N.roomGone = N.returning = false; mine = null; N.players = new Map(); if (N.name) writeOn();
 }
 function decline() { const i = N.invite; if (!i) return; N.invite = null; quiet(F.updateDoc(D('rm', i.id), { v: '', t: F.serverTimestamp() })); }
 /* 남이 보낸 공 상태는 숫자 범위를 모두 확인하고 씀 */
@@ -84,7 +85,7 @@ function parse(t) {
   return { i: v.i, k: v.k | 0, c: sc, x: v.x, z: v.z, q: v.q, h: sh, m: v.m === 2 ? 2 : v.m ? 1 : 0, o: num(v.o, 0, 7) ? v.o | 0 : 0, e: [0, 1, 2].map(i => Array.isArray(v.e) && num(v.e[i], 0, 20) ? v.e[i] | 0 : 0) };
 }
 /* 새로고침 · 앱 전환으로 다시 열렸을 때 하던 대결로 돌아가기 */
-async function back(nick) { const r = ses.get('room'); if (!r || !ID.test(r.me) || !ID.test(r.id)) return null; ses.set('room', null); N.me = r.me; N.name = name(nick); await load(); const [a, b] = await Promise.all([F.getDoc(D('rm', r.id)), F.getDoc(D('rm', r.id, 'p', r.me))]); if (!a.exists() || !b.exists()) return null; const v = b.data(), R = a.data(); if (!R.st || v.g !== R.g || !R.pl.includes(N.me)) { quiet(F.deleteDoc(D('rm', r.id, 'p', r.me))); return null; } mine = { n: name(v.n), j: v.j, g: v.g, f: v.f, s: v.s }; N.rid = r.id; enter(r.id, true); await online(nick); push(); return { f: v.f, s: parse(v.s) }; }
+async function back(nick) { const r = ses.get('room'); if (!r || !ID.test(r.me) || !ID.test(r.id)) return null; ses.set('room', null); N.me = r.me; N.name = name(nick); await load(); const [a, b] = await Promise.all([F.getDoc(D('rm', r.id)), F.getDoc(D('rm', r.id, 'p', r.me))]); if (!a.exists() || !b.exists()) return null; const v = b.data(), R = a.data(); if (!R.st || v.g !== R.g || !R.pl.includes(N.me)) { quiet(F.deleteDoc(D('rm', r.id, 'p', r.me))); return null; } mine = { n: name(v.n), j: v.j, g: v.g, f: v.f, s: v.s }; N.rid = r.id; N.returning = true; enter(r.id, true); await online(nick); push(); return { f: v.f, s: parse(v.s) }; }
 /* 화면을 떠날 때: 접속 표시와 기다리던 방을 지움(경기 중이면 돌아올 수 있게 남김) */
 const bye = p => { if (window.GOLF_EMU) return; try { fetch(`https://firestore.googleapis.com/v1/projects/${PROJECT}/databases/(default)/documents/${p}`, { method: 'DELETE', keepalive: true, headers: N.tok ? { Authorization: 'Bearer ' + N.tok } : {} }).catch(() => {}); } catch (e) {} };
 addEventListener('pagehide', () => { if (!N.ready || !N.name) return; bye('on/' + N.me); if (N.rid && !(N.room && N.room.st)) { bye(`rm/${N.rid}/p/${N.me}`); if (N.room && N.room.h === N.me) bye('rm/' + N.rid); } });

@@ -15,10 +15,10 @@ window.GolfBattle = function (X) {
 
   /* ── 창: 이름 → 대기실 → 방 ── */
   function menu(msg) {
-    if (N.rid && !B.on) return room(); lastHtml = '';
+    if (N.rid && !B.on && !B.busy) return room(); lastHtml = '';
     if (!nick()) { open(`<header><h2>실시간 대결</h2><p>다른 사람에게 보일 닉네임을 정해 주세요</p></header><main id="bt" data-k="name"><input type="text" id="btName" maxlength="12" placeholder="닉네임 (12자까지)" aria-label="닉네임"><p class="note">${msg || ''}</p><div class="btns"><button class="btn" data-a="titlemenu">뒤로</button><button class="btn main" data-a="b:name">들어가기</button></div></main>`); return; }
     open(`<header><h2>실시간 대결</h2><p id="btHead">접속하는 중…</p></header><main id="bt" data-k="lobby"><div id="btBody" class="cols"></div><div class="btns"><button class="btn" data-a="b:out">뒤로</button><button class="btn main" data-a="b:make">방 만들기</button></div></main>`);
-    B.err = ''; N.online(nick()).then(() => { N.lobby(true); lobby(); }).catch(() => { B.err = '인터넷에 연결되지 않아 대결을 할 수 없어요.'; lobby(); });
+    B.err = ''; if (!navigator.onLine) { B.err = '인터넷에 연결되지 않아 대결을 할 수 없어요.'; return lobby(); } N.online(nick()).then(() => { N.lobby(true); lobby(); }).catch(() => { B.err = '인터넷에 연결되지 않아 대결을 할 수 없어요.'; lobby(); });
   }
   function lobby() {
     if (!sheet('lobby')) return; const P = N.livePeople(), R = N.liveRooms(), st = ['대기 중', '혼자 치는 중', '대결 중']; $('btHead').textContent = B.err ? '연결 안 됨' : `${nick()} 님 · 접속한 사람 ${P.length + 1}명`;
@@ -43,22 +43,22 @@ window.GolfBattle = function (X) {
     e.innerHTML = `<p><b>${esc(i.n)}</b> 님의 대결 신청<br><small>${i.c}홀 · ${LV[i.l]}</small></p><button class="btn" data-b="no">거절</button><button class="btn main" data-b="yes">받기</button>`; e.hidden = false; S.invite(); if (navigator.vibrate) try { navigator.vibrate([60, 60, 60]); } catch (x) {}
   }
   $('inv').addEventListener('click', e => { const b = e.target.dataset.b; if (!b) return; const i = N.invite; $('inv').hidden = true; if (b === 'no') N.decline(); else if (i) enter(i.id); });
-  async function enter(id) { if (B.busy) return; B.busy = true; toast('들어가는 중…', 900); let r; try { r = await N.join(id); } catch (e) { r = 'net'; } B.busy = false; if (r === 'ok') { B.g = 0; N.lobby(false); room(); } else { menu(); toast(r === 'full' ? '방이 가득 찼어요' : r === 'gone' ? '없어진 방이에요' : '연결하지 못했어요', 1800); $('toast').parentNode === $('hud') || 0; } }
+  async function enter(id) { if (B.busy) return; B.busy = true; toast('들어가는 중…', 900); let r; try { r = await N.join(id); } catch (e) { r = 'net'; } B.busy = false; if (r === 'ok') { B.g = 0; N.lobby(false); if (G.round) X.title(); room(); } else { menu(); toast(r === 'full' ? '방이 가득 찼어요' : r === 'gone' ? '없어진 방이에요' : '연결하지 못했어요', 1800); $('toast').parentNode === $('hud') || 0; } }
   const seed = () => 1 + Math.floor(Math.random() * 999999);
   function begin() { const L = here().map(p => p[0]).slice(0, N.max); if (!isHost() || L.length < 2) return; B.auto = false; N.patch({ st: 1, g: N.room.g + 1, s: seed(), pl: L, k: L.length, v: '' }); start(); }
   function act(a) {
     const [k, v] = a.split(':');
     if (k === 'menu') menu();
     else if (k === 'name') { const n = $('btName').value.trim().slice(0, 12); if (!n) return; if (GolfName.bad(n)) return menu('쓸 수 없는 말이 들어 있어요. 다른 닉네임을 넣어 주세요.'); store.set('nick', n); menu(); }
-    else if (k === 'out') { N.lobby(false); X.titleMenu(); }
-    else if (k === 'make' || k === 'call') { if (B.busy) return; B.busy = true; B.auto = k === 'call'; const o = Object.assign({ c: 3, l: opt.level }, store.get('room', {})); N.create({ c: o.c, l: o.l, v: v || '', s: seed() }).then(() => { B.busy = false; B.g = 0; room(); }, () => { B.busy = false; toast('방을 만들지 못했어요', 1600); }); }
+    else if (k === 'out') { N.lobby(false); if (G.round) X.title(); else X.titleMenu(); }
+    else if (k === 'make' || k === 'call') { if (B.busy) return; B.busy = true; B.auto = k === 'call'; const o = Object.assign({ c: 3, l: opt.level }, store.get('room', {})); N.create({ c: o.c, l: o.l, v: v || '', s: seed() }).then(() => { B.busy = false; B.g = 0; if (sheet('lobby')) room(); else N.leave(); }, () => { B.busy = false; if (sheet('lobby')) { $('btHead').textContent = '방을 만들지 못했어요. 인터넷 연결을 확인해 주세요.'; } }); }
     else if (k === 'join') enter(v);
     else if (k === 'inv') { N.invite2 = v; N.patch({ v }); drawRoom(); }
     else if (k === 'c' || k === 'l') { if (isHost()) { N.patch({ [k]: +v }); store.set('room', { c: N.room.c, l: N.room.l }); drawRoom(); } }
     else if (k === 'go') begin();
     else if (k === 'leave') { quit(); menu(); }
     else if (k === 'quit') { quit(); X.title(); }
-    else if (k === 'toroom') { stopRound(); X.title(); room(); }
+    else if (k === 'toroom') { stopRound(); X.title(); if (N.roomGone || !N.room) gone(); else room(); }
   }
 
   /* ── 시작 ── */
@@ -138,7 +138,7 @@ window.GolfBattle = function (X) {
   let lastN = 0;
   N.on = (k, v) => {
     if (k === 'invite') banner(); else if (k === 'lobby') { lobby(); if (sheet('room')) drawRoom(); }
-    else if (k === 'room') { const R = N.room; if (R.st && R.pl.includes(N.me) && R.g !== B.g) start(); else { drawRoom(); endBtn(); if (isHost() && N.invite2 && !R.v && !R.st) { if (!N.players.has(N.invite2)) hostToast('상대가 거절했어요'); N.invite2 = ''; } } }
+    else if (k === 'room') { const R = N.room; if (N.returning) return; if (R.st && R.pl.includes(N.me) && R.g !== B.g) start(); else { drawRoom(); endBtn(); if (isHost() && N.invite2 && !R.v && !R.st) { if (!N.players.has(N.invite2)) hostToast('상대가 거절했어요'); N.invite2 = ''; } } }
     else if (k === 'players' || k === 'beat') {
       const L = here(); if (isHost() && N.room) { const o = {}; if (N.room.k !== L.length && L.length) o.k = L.length; if (N.room.v && N.players.has(N.room.v)) o.v = ''; if (Object.keys(o).length) N.patch(o); if (o.v === '') N.invite2 = ''; }
       if (k === 'players' && sheet('room') && L.length > lastN && lastN) S.good(); lastN = L.length; drawRoom(); endBtn(); if (B.on && B.end) table();
@@ -150,7 +150,7 @@ window.GolfBattle = function (X) {
   const hostToast = t => { toast(t, 2000); };
   function gone() { if (!N.rid) return; quit(); menu(); hostToast('방장이 방을 닫았어요'); }
   /* 처음 열릴 때: 하던 대결로 돌아가거나, 닉네임이 있으면 접속 표시만 켬 */
-  if (/^http/.test(location.protocol) || window.GOLF_EMU) setTimeout(() => { if (!nick()) return; N.back(nick()).catch(() => null).then(r => { if (r) { const go = () => { if (!N.rid) return; if (N.room && N.room.pl.length) { start(r); toast('하던 대결로 돌아왔어요', 2000); } else setTimeout(go, 200); }; go(); } else if (opt.inv) N.online(nick()).catch(() => {}); }); }, 1500);
+  if (/^http/.test(location.protocol) || window.GOLF_EMU) setTimeout(() => { if (!nick()) return; N.back(nick()).catch(() => null).then(r => { if (r) { const go = () => { if (!N.rid) return; if (N.room && N.room.pl.length) { N.returning = false; start(r); toast('하던 대결로 돌아왔어요', 2000); } else setTimeout(go, 200); }; go(); } else if (opt.inv) N.online(nick()).catch(() => {}); }); }, 1500);
   return Object.assign(B, { menu, act, shot, rest, holeDone, frame, map, room, quit, begin, sync, list, invChanged() { banner(); if (opt.inv && nick() && /^http/.test(location.protocol)) N.online(nick()).catch(() => {}); } });
 };
 })();
