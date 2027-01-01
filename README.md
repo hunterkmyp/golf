@@ -45,3 +45,9 @@
 - `js/goals.js` 도전 과제 · 색 꾸미기 / `js/game.js` 연습 홀(learn · coach) · 경사 도우미(slopeTag) · 다시보기(replay)
 - 캐릭터를 다시 뽑았을 때: `tools/vrm_pack.py` 다음에 `python tools/char_pack.py js/char_이름.js` 로 눌러 담기
 - 보안 켜는 순서: Firebase 콘솔에서 익명 로그인 켜기 → `js/net.js` 의 `KEY` 에 웹 API 키 넣고 배포 → `firestore.secure.rules` 를 규칙으로 게시. 지금은 `firestore.rules` 가 게시되어 있음
+
+## 2027년 1월 1일에 더한 것
+- `js/book.js` 저장값 검사 · 통계 · 기록 내보내기와 가져오기 / `js/game.js` 퍼팅 도전(putting) · 코스 공유 주소 `?c=번호-홀수`, `?c=d`(오늘의 코스) · 자동 화질(pace)
+- 시험용 `golfTest` 는 파일로 열거나 localhost 일 때만 있음
+- `firestore.rules` 를 강화함(나올 수 없는 점수 · 지난 날짜 거절). **콘솔에 다시 게시해야 적용됨**
+- 파일을 새로 더하면 `sw.js` 의 LIST 에도 적기

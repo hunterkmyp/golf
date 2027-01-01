@@ -5,7 +5,7 @@
 const PRE = "golf-pwa-", C = PRE + "1", ROOT = self.registration.scope, WAIT = 5000;
 const SKIP = [];   // 다루지 않는 하위 주소
 const EXT = [];     // 함께 저장할 바깥 파일 (주소에 판 번호가 있어 내용이 안 바뀌는 것만)
-const LIST = ["icon-192.png","icon-512.png","manifest.webmanifest","pwa.js","css/style.css","js/battle.js","js/char_bada.js","js/char_byeol.js","js/char_dan.js","js/char_garam.js","js/char_haneul.js","js/char_iseul.js","js/char_noeul.js","js/char_sol.js","js/core.js","js/fx.js","js/game.js","js/goals.js","js/golfer.js","js/net.js","js/rank.js","js/sound.js","js/vrmgolfer.js","js/world.js","vendor/firestore.js","vendor/inflate.js","vendor/three.js","vendor/vrm.js"];
+const LIST = ["icon-192.png","icon-512.png","manifest.webmanifest","pwa.js","css/style.css","js/battle.js","js/book.js","js/char_bada.js","js/char_byeol.js","js/char_dan.js","js/char_garam.js","js/char_haneul.js","js/char_iseul.js","js/char_noeul.js","js/char_sol.js","js/core.js","js/fx.js","js/game.js","js/goals.js","js/golfer.js","js/net.js","js/rank.js","js/sound.js","js/vrmgolfer.js","js/world.js","vendor/firestore.js","vendor/inflate.js","vendor/three.js","vendor/vrm.js"];
 const own = (u) => u.startsWith(ROOT) && !SKIP.some((s) => u.startsWith(ROOT + s));
 const bare = (u) => u.split(/[?#]/)[0];
 // 저장: 같은 파일의 옛 판(?v= 만 다른 것)은 지우고 하나만 둠

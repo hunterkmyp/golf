@@ -14,8 +14,9 @@ const int = v => ({ integerValue: String(v) });
 const post = (b, e) => window.GolfNet && GolfNet.secure ? GolfNet.score(b, { n: e.n, d: e.d, t: e.t, h: e.h, lv: e.lv, s: e.s }) : call(`${BASE}/rk/${b}/s`, { fields: { n: { stringValue: e.n }, d: int(e.d), t: int(e.t), h: int(e.h), lv: int(e.lv), s: int(e.s) } });
 async function top(b) {
   const j = await call(`${BASE}/rk/${b}:runQuery`, { structuredQuery: { from: [{ collectionId: 's' }], orderBy: [{ field: { fieldPath: 'd' }, direction: 'ASCENDING' }], limit: 20 } });
+  const H = b.startsWith('day') || b[0] === '3' ? 3 : 9, ok = (d, t) => Number.isInteger(t) && t >= (H === 3 ? 5 : 16) && t <= H * 13 && t - d === H * 4;   // 나올 수 없는 점수는 보여 주지 않음
   const seen = new Set(), out = [];
-  for (const x of j) { const f = x.document && x.document.fields; if (!f) continue; const n = String((f.n && f.n.stringValue) || ''), d = Number(f.d && f.d.integerValue), t = Number(f.t && f.t.integerValue); if (!n || seen.has(n) || !Number.isFinite(d) || !Number.isFinite(t)) continue; seen.add(n); out.push({ n, d, t }); if (out.length === 10) break; }
+  for (const x of j) { const f = x.document && x.document.fields; if (!f) continue; const n = String((f.n && f.n.stringValue) || ''), d = Number(f.d && f.d.integerValue), t = Number(f.t && f.t.integerValue); if (!n || seen.has(n) || !ok(d, t)) continue; seen.add(n); out.push({ n, d, t }); if (out.length === 10) break; }
   return out;
 }
 window.GolfRank = { board, post, top };

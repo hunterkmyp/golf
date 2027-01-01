@@ -35,6 +35,9 @@ service cloud.firestore {
       }
     }
 
+    // 오늘의 코스 번호(연월일 6자리)는 한국 날짜로 어제 · 오늘 · 내일만
+    function ymd(t) { return (t.year() % 100) * 10000 + t.month() * 100 + t.day(); }
+    function nearToday(s) { return s == ymd(request.time + duration.value(9, 'h')) || s == ymd(request.time - duration.value(15, 'h')) || s == ymd(request.time + duration.value(33, 'h')); }
     function isId(v) { return v.matches('^[a-z0-9]{12}$'); }
     function isName(v) { return v is string && v.size() >= 1 && v.size() <= 12; }
 
@@ -75,10 +78,10 @@ service cloud.firestore {
         && d.h in [3, 9]
         && d.lv in [0, 1, 2]
         && d.s >= 0 && d.s <= 999999
-        && d.t >= d.h && d.t <= d.h * 13
+        && d.t >= (d.h == 3 ? 5 : 16) && d.t <= d.h * 13   // 파4를 2타, 파3을 1타에 다 넣어도 나오는 가장 적은 타수
         && d.t - d.d == d.h * 4
         && (board == string(d.h) + '-' + string(d.lv)
-          || (d.h == 3 && board.matches('^day[0-9]{6}-[012]$') && board[10:11] == string(d.lv)));
+          || (d.h == 3 && board == 'day' + string(d.s) + '-' + string(d.lv) && nearToday(d.s)));
     }
   }
 }
