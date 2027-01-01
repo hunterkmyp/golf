@@ -15,22 +15,26 @@ const A = [   // k 이름표 · n 제목 · t 조건 · r [종류, 번호]
   { k: 'under', n: '언더파', t: '라운드를 언더파로 끝내기', r: ['wear', 3] },
   { k: 'eagle', n: '이글', t: '이글 이상 하기', r: ['wear', 4] },
   { k: 'putter', n: '퍼팅 달인', t: '퍼팅 도전에서 8번 성공', r: ['trail', 4] },
+  { k: 'cpu', n: '고수 잡기', t: '컴퓨터 고수를 이기기', r: ['ball', 7] },
+  { k: 'ghost', n: '고스트 사냥', t: '고스트를 이기기', r: ['trail', 5] },
   { k: 'days', n: '개근상', t: '오늘의 코스 3일 연속', r: ['ball', 6] },
 ];
 const LOOK = {
-  ball: ['공 색', [['기본', '#ffffff'], ['노랑', '#ffe14a'], ['분홍', '#ff8fc0'], ['금색', '#ffb52e'], ['하늘', '#6cc8ff'], ['검정', '#3a3f4a'], ['민트', '#7df0c8']]],
-  trail: ['공 꼬리', [['기본', '#fff3c4'], ['하늘', '#7fd4ff'], ['불꽃', '#ff9040'], ['새싹', '#9cf07a'], ['보라', '#c79bff']]],
+  ball: ['공 색', [['기본', '#ffffff'], ['노랑', '#ffe14a'], ['분홍', '#ff8fc0'], ['금색', '#ffb52e'], ['하늘', '#6cc8ff'], ['검정', '#3a3f4a'], ['민트', '#7df0c8'], ['보라', '#b184ff']]],
+  trail: ['공 꼬리', [['기본', '#fff3c4'], ['하늘', '#7fd4ff'], ['불꽃', '#ff9040'], ['새싹', '#9cf07a'], ['보라', '#c79bff'], ['분홍', '#ff9fcf']]],
   wear: ['옷 색', [['기본', '#ffffff'], ['민트', '#a5ecd2'], ['라벤더', '#cdb8ff'], ['코랄', '#ffb0a0'], ['하늘', '#a8d4ff']]],
 };
 window.GolfGoals = function (store) {
   const S = Object.assign({ on: {}, n: {}, use: { ball: 0, trail: 0, wear: 0 } }, store.get('goals', {})), save = () => store.set('goals', S), fresh = [];
   const has = (t, i) => !i || A.some(a => a.r[0] === t && a.r[1] === i && S.on[a.k]);
   return { A, LOOK, S, has, load() { const q = store.get('goals', {}); Object.assign(S.on, q.on); Object.assign(S.n, q.n); },
-    got(k) { if (S.on[k]) return; S.on[k] = 1; const a = A.find(x => x.k === k); fresh.push(a); save(); },
+    got(k) { const a = A.find(x => x.k === k); if (!a || S.on[k]) return; S.on[k] = 1; fresh.push(a); save(); },
     count(k, v) { const a = A.find(x => x.k === k); if (S.on[k]) return; const s = S.n[k] || (S.n[k] = []); if (v == null) s.push(1); else if (!s.includes(v)) s.push(v); save(); if (s.length >= a.m) this.got(k); },
     take() { return fresh.splice(0); }, color(t) { return LOOK[t][1][has(t, S.use[t]) ? S.use[t] : 0][1]; },
+    look: () => ['ball', 'wear', 'trail'].map(t => has(t, S.use[t]) ? S.use[t] : 0),
     use(t, i) { if (LOOK[t] && LOOK[t][1][i] && has(t, i)) { S.use[t] = i; save(); return true; } return false; },
     html() { const n = A.filter(a => S.on[a.k]).length; return `<header><h2>도전 과제</h2><p>${n} / ${A.length} 달성 · 달성하면 색이 열려요</p></header><main id="goals"><div class="looks">${Object.entries(LOOK).map(([t, [name, L]]) => `<div><span>${name}</span><p>${L.map(([q, c], i) => `<button data-g="${t}:${i}" class="${S.use[t] === i ? 'on' : ''}" ${has(t, i) ? '' : 'disabled'} aria-label="${name} ${q}${has(t, i) ? '' : ' 잠김'}"><i style="background:${c}"></i></button>`).join('')}</p></div>`).join('')}</div><ul class="goals">${A.map(a => `<li class="${S.on[a.k] ? 'on' : ''}"><i style="background:${LOOK[a.r[0]][1][a.r[1]][1]}"></i><b>${a.n}</b><span>${a.t}${a.m && !S.on[a.k] ? ` (${(S.n[a.k] || []).length}/${a.m})` : ''}</span><em>${S.on[a.k] ? '달성' : LOOK[a.r[0]][0] + ' ' + LOOK[a.r[0]][1][a.r[1]][0]}</em></li>`).join('')}</ul><div class="btns"><button class="btn main" data-a="titlemenu">확인</button></div></main>`; } };
 };
 window.GolfGoals.A = A;
+window.GolfGoals.hex = (t, i) => { const c = LOOK[t][1][i]; return c ? c[1] : LOOK[t][1][0][1]; };   // 상대가 보낸 번호 → 색
 })();

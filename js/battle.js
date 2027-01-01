@@ -48,7 +48,7 @@ window.GolfBattle = function (X) {
   function act(a) {
     const [k, v] = a.split(':');
     if (k === 'menu') menu();
-    else if (k === 'name') { const n = $('btName').value.trim().slice(0, 12); if (!n) return; store.set('nick', n); menu(); }
+    else if (k === 'name') { const n = $('btName').value.trim().slice(0, 12); if (!n) return; if (GolfName.bad(n)) return menu('쓸 수 없는 말이 들어 있어요. 다른 닉네임을 넣어 주세요.'); store.set('nick', n); menu(); }
     else if (k === 'out') { N.lobby(false); X.titleMenu(); }
     else if (k === 'make' || k === 'call') { if (B.busy) return; B.busy = true; B.auto = k === 'call'; const o = Object.assign({ c: 3, l: opt.level }, store.get('room', {})); N.create({ c: o.c, l: o.l, v: v || '', s: seed() }).then(() => { B.busy = false; room(); }, () => { B.busy = false; toast('방을 만들지 못했어요', 1600); }); }
     else if (k === 'join') enter(v);
@@ -70,7 +70,7 @@ window.GolfBattle = function (X) {
   function stopRound() { B.on = false; B.end = false; clearRiv(); $('riv').hidden = true; wake(false); }
   function quit() { stopRound(); N.leave(); }
   /* 내 상태 보내기 */
-  function sync() { if (!B.on || !G.round) return; const p = G.pos || G.hole.tee; N.push({ g: B.g, f: B.f, s: JSON.stringify({ i: G.ix, k: G.strokes, c: G.scores, x: r3(p.x), z: r3(p.z), q: B.q, h: B.sh, m: B.m, o: W.golfer.fit }) }); }
+  function sync() { if (!B.on || !G.round) return; const p = G.pos || G.hole.tee; N.push({ g: B.g, f: B.f, s: JSON.stringify({ i: G.ix, k: G.strokes, c: G.scores, x: r3(p.x), z: r3(p.z), q: B.q, h: B.sh, m: B.m, o: W.golfer.fit, e: X.look() }) }); }
   function shot(o) { if (!B.on) return; B.q++; B.m = o.pf ? 2 : 1; B.sh = [r3(o.x), r3(o.z), r6(o.aim), o.club, r6(o.p), r6(o.err), r6(o.curve), r6(o.spin), o.range]; sync(); }
   function rest() { B.m = 0; B.left = CLOCK; sync(); }
   function holeDone() { B.f = G.ix + 1; B.m = 0; B.wait = 0; sync(); const last = B.f === G.round.pars.length; open(`<header><h2>${B.f}번 홀 ${last ? '· 마지막 홀' : ''}</h2><p>파 ${G.hole.par} · 이번 홀 ${G.scores[G.ix]}타</p></header><main id="bt" data-k="wait"><div id="btBody"></div></main>`, 'side'); lastHtml = ''; table(); }
@@ -107,7 +107,7 @@ window.GolfBattle = function (X) {
   function settle(r, s) { r.b = null; r.x = s.x; r.z = s.z; const p = G.hole.pin; r.aim = Math.atan2(p.x - r.x, -(p.z - r.z)); r.club = C.CLUBS[C.recommend(G.hole, r)]; r.g.setClub(r.club.id); r.g.pose(0); }
   function rivals(dt) {
     const h = G.hole, cam = W.cam; if (!h) return; for (const r of B.riv.values()) {
-      const p = N.players.get(r.u), s = p && p.g === B.g ? p.s : null, same = s && s.i === G.ix; if (s && r.g.fit !== s.o) r.g.wear(s.o);
+      const p = N.players.get(r.u), s = p && p.g === B.g ? p.s : null, same = s && s.i === G.ix; if (s && r.g.fit !== s.o) r.g.wear(s.o); if (s && r.lk !== String(s.e)) { r.lk = String(s.e); r.g.tint(GolfGoals.hex('wear', s.e[1])); const c = s.e[0] ? GolfGoals.hex('ball', s.e[0]) : HUE[r.i]; r.m.material.color.set(c); r.m.material.emissive.set(c); r.tr.mesh.material.uniforms.c.value.set(s.e[2] ? GolfGoals.hex('trail', s.e[2]) : HUE[r.i]); }
       if (!same) { r.ix = -1; r.b = null; r.g.g.visible = r.m.visible = r.tr.mesh.visible = false; r.pts = []; r.tag.style.opacity = 0; if (s) r.q = s.i < G.ix ? r.q : -1; continue; }
       if (r.ix !== G.ix) { r.ix = G.ix; r.q = s.m ? s.q - 1 : s.q; r.pts = []; r.b = null; settle(r, s.m && s.h ? { x: s.h[0], z: s.h[1] } : s); }
       if (s.q !== r.q) { r.q = s.q; if (s.h) { const a = s.h, c = C.CLUBS[a[3]]; r.x = a[0]; r.z = a[1]; r.aim = a[2]; r.club = c; r.g.setClub(c.id); r.b = C.shoot(h, { x: a[0], z: a[1] }, a[2], c, a[4], { err: a[5], curve: a[6], spin: a[7], range: a[8] }); r.p = a[4]; r.pf = s.m === 2; r.t = -.55; r.acc = 0; r.pts = []; r.k = 0; r.hold = 0; } else settle(r, s); }

@@ -1,15 +1,25 @@
 rules_version = '2';
 // 버디 브리즈 (golf-70cfb) — 온라인 순위 + 실시간 대결 · 익명 로그인용(문서마다 u = 만든 사람)
-// 게시 전에: 콘솔에서 익명 로그인 켜기 → js/net.js 의 GOLF_KEY 넣고 배포 → 이 규칙 게시
+// 2027-01-01 부터 쓰는 규칙(firestore.rules 는 로그인 없던 때의 옛 규칙)
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // ── 온라인 순위: 읽기는 누구나(20건 이하), 새 기록 추가만, 고치기 · 지우기 불가 ──
+    // ── 온라인 순위: 읽기는 누구나(20건 이하), 새 기록 추가와 자기 기록 지우기만 ──
     match /rk/{board}/s/{id} {
       allow get: if true;
       allow list: if request.query.limit <= 20;
       allow create: if mine(request.resource.data) && validScore(board, request.resource.data) && notTooFast();
-      allow update, delete: if false;
+      allow delete: if owner();
+      allow update: if false;
+    }
+
+    // ── 퍼팅 도전 순위: lv 난이도마다, q 성공 수 ──
+    match /pt/{lv}/s/{id} {
+      allow get: if true;
+      allow list: if request.query.limit <= 20;
+      allow create: if mine(request.resource.data) && validPutt(lv, request.resource.data) && notTooFast();
+      allow delete: if owner();
+      allow update: if false;
     }
 
     // 마지막으로 순위를 올린 시각(30초에 한 번)
@@ -54,6 +64,9 @@ service cloud.firestore {
     // 오늘의 코스 번호(연월일 6자리)는 한국 날짜로 어제 · 오늘 · 내일만
     function ymd(t) { return (t.year() % 100) * 10000 + t.month() * 100 + t.day(); }
     function nearToday(s) { return s == ymd(request.time + duration.value(9, 'h')) || s == ymd(request.time - duration.value(15, 'h')) || s == ymd(request.time + duration.value(33, 'h')); }
+    // 주간 대회 번호: 한국 시각 월요일 0시에 바뀜. 이번 주와 지난주만
+    function week() { return int((request.time.toMillis() - 313200000) / 604800000); }
+    function nearWeek(s) { return s == week() || s == week() - 1; }
     function isId(v) { return v.matches('^[a-z0-9]{12}$'); }
     function isName(v) { return v is string && v.size() >= 1 && v.size() <= 12; }
 
@@ -86,8 +99,14 @@ service cloud.firestore {
         && d.t == request.time;
     }
 
+    function validPutt(lv, d) {
+      return d.keys().hasOnly(['n', 'q', 'lv', 's', 'u']) && d.keys().hasAll(['n', 'q', 'lv', 's', 'u'])
+        && isName(d.n) && d.q is int && d.q >= 1 && d.q <= 200
+        && d.lv in [0, 1, 2] && lv == string(d.lv) && d.s is int && d.s >= 1 && d.s <= 999999;
+    }
+
     function validScore(board, d) {
-      return d.keys().hasOnly(['n', 'd', 't', 'h', 'lv', 's', 'u'])
+      return d.keys().hasOnly(['n', 'd', 't', 'h', 'lv', 's', 'u', 'r'])
         && d.keys().hasAll(['n', 'd', 't', 'h', 'lv', 's', 'u'])
         && isName(d.n)
         && d.d is int && d.t is int && d.h is int && d.lv is int && d.s is int
@@ -96,8 +115,10 @@ service cloud.firestore {
         && d.s >= 0 && d.s <= 999999
         && d.t >= (d.h == 3 ? 5 : 16) && d.t <= d.h * 13   // 파4를 2타, 파3을 1타에 다 넣어도 나오는 가장 적은 타수
         && d.t - d.d == d.h * 4
+        && (!('r' in d) || (d.r is string && d.r.size() <= 2600 && d.r.matches('^[0-7]~[A-Za-z0-9_.-]+$')))   // 샷 기록
         && (board == string(d.h) + '-' + string(d.lv)
-          || (d.h == 3 && board == 'day' + string(d.s) + '-' + string(d.lv) && nearToday(d.s)));
+          || (d.h == 3 && board == 'day' + string(d.s) + '-' + string(d.lv) && nearToday(d.s))
+          || (d.h == 9 && board == 'wk' + string(d.s) + '-' + string(d.lv) && nearWeek(d.s)));
     }
   }
 }
