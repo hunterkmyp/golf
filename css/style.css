@@ -177,3 +177,7 @@ table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}.scr
 .sheet h2{word-break:keep-all}
 @media (max-height:480px){.news{order:-2}.vs{order:-1;grid-column:1/-1;padding:4px 10px;font-size:14px;margin:0 0 2px}}
 .rank ol{list-style:none;padding:0;counter-reset:r}.rank li{display:flex;align-items:center;gap:8px;min-height:40px;counter-increment:r}.rank li::before{content:counter(r);width:18px;flex:none;text-align:right;color:var(--soft)}.rank li b{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.rank li .mini{flex:none;margin:0}.rank li span{margin:0;min-width:36px;text-align:right;white-space:nowrap}.rank li em{min-width:32px;text-align:right;white-space:nowrap}@media (max-height:480px){.rank li{min-height:34px}}
+@media (max-height:480px){.title .list.two button{min-height:38px;padding-top:4px;padding-bottom:4px}.res .scroll td,.res .scroll th{min-width:0;padding-left:2px;padding-right:2px}.res:has(.rank)>.scroll{order:-1;grid-column:1/-1;grid-row:auto}.res:has(.rank)>.rank{grid-row:auto}}
+@media (max-height:480px){.res .scroll th{white-space:nowrap}.res:has(.rank)>.note{order:3;grid-column:1/-1}}
+@media (max-height:480px){.res .scroll .m{width:25px;height:25px;font-size:15px}}
+@media (max-height:480px){.res .scroll table{table-layout:fixed;width:100%}.res .scroll th:first-child{width:36px;min-width:36px}}

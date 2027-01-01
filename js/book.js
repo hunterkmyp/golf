@@ -6,10 +6,12 @@ const OPT = { level: [0, 1, 2], vol: [0, .35, .8, 1.3], gfx: [0, 1], full: [0, 1
 const TOT = ['r', 'h', 'hio', 'eg', 'bd', 'pr', 'putts', 'fw', 'fwN', 'gir', 'pf', 'long'], ST = ['long', 'putts', 'gir', 'fw', 'fwN', 'pf'];
 const pick = (o, ks) => { o = obj(o); const q = {}; for (const k of ks) q[k] = int(o[k], 0, 1e7, 0); return q; };
 /* 저장소의 값은 누구나 고칠 수 있으므로 모양이 맞는 것만 받음. 못 쓰는 값이면 null */
+/* 저장해 둔 상대(컴퓨터 · 고스트). 홀 수가 맞지 않으면 버림 */
+function rival(v, n, ix) { v = obj(v); if (!['cpu', 'ghost'].includes(v.kind) || typeof v.n !== 'string' || !v.n) return null; const g = v.kind === 'ghost', done = g ? n : ix, h = done ? GolfLog.dec(v.log, done) : []; return h && Object.assign({ kind: v.kind, n: v.n.slice(0, 20), fit: int(v.fit, 0, 7, 0), lv: int(v.lv, 0, 2, 0) }, g ? { holes: h } : { done: h }); }
 const CHECK = {
   opt(v) { v = obj(v); const q = {}; for (const k in OPT) if (OPT[k].includes(v[k])) q[k] = v[k]; return q; },
   save(v) { v = obj(v); const n = v.n, ix = int(v.ix, 0, n - 1, -1); if (![3, 9].includes(n) || !int(v.seed, 1, 999999, 0) || ![0, 1, 2].includes(v.level) || !['n', 's', 'd', 'w'].includes(v.mode) || ix < 0 || !Array.isArray(v.scores) || v.scores.length !== ix || v.scores.some(s => !int(s, 1, 13, 0))) return null;
-    const p = obj(v.pos), ok = num(p.x, -200, 200, null) != null && num(p.z, -900, 900, null) != null; return { seed: v.seed, n, mode: v.mode, level: v.level, ix, scores: v.scores.slice(), stats: pick(v.stats, ST), strokes: ok ? int(v.strokes, 0, 20, 0) : 0, putts: ok ? int(v.putts, 0, 20, 0) : 0, pos: ok ? { x: p.x, z: p.z } : null, log: typeof v.log === 'string' && v.log.length < 2700 && /^[\w.-]*$/.test(v.log) ? v.log : '' }; },
+    const p = obj(v.pos), ok = num(p.x, -200, 200, null) != null && num(p.z, -900, 900, null) != null; return { seed: v.seed, n, mode: v.mode, level: v.level, ix, scores: v.scores.slice(), stats: pick(v.stats, ST), strokes: ok ? int(v.strokes, 0, 20, 0) : 0, putts: ok ? int(v.putts, 0, 20, 0) : 0, pos: ok ? { x: p.x, z: p.z } : null, log: typeof v.log === 'string' && v.log.length < 2700 && /^[\w.-]*$/.test(v.log) ? v.log : '', rv: rival(v.rv, n, ix) }; },
   rec(v) { return Array.isArray(v) ? v.map(obj).filter(e => [3, 9].includes(e.n) && int(e.t, e.n === 3 ? 5 : 16, e.n * 13, 0) && e.d === e.t - e.n * 4 && int(e.seed, 1, 999999, 0) && [0, 1, 2].includes(e.lv) && ['n', 's', 'd', 'w'].includes(e.mode) && int(e.day, 20200101, 21001231, 0)).map(({ d, t, n, seed, lv, mode, day }) => ({ d, t, n, seed, lv, mode, day })).slice(0, 60) : []; },
   goals(v) { v = obj(v); const on = obj(v.on), n = obj(v.n), u = obj(v.use), q = { on: {}, n: {}, use: {} }; for (const a of GolfGoals.A) { if (on[a.k] === 1) q.on[a.k] = 1; if (a.m && Array.isArray(n[a.k])) q.n[a.k] = n[a.k].filter(x => int(x, 0, 99, -1) >= 0).slice(0, a.m); } for (const t of ['ball', 'trail', 'wear']) q.use[t] = int(u[t], 0, 20, 0); return q; },
   tot: v => pick(v, TOT), putt: v => ({ b: int(obj(v).b, 0, 999, 0) }), days(v) { v = obj(v); return { last: int(v.last, 0, 21001231, 0), n: int(v.n, 0, 9999, 0), b: int(v.b, 0, 9999, 0) }; },
@@ -22,8 +24,8 @@ function bad(n) { let k = String(n).normalize('NFC').toLowerCase().replace(/[^�
 const ymd = t => { const d = new Date(t + 9 * 36e5); return d.getUTCFullYear() * 10000 + (d.getUTCMonth() + 1) * 100 + d.getUTCDate(); };
 window.GolfName = { bad, show: n => bad(n) ? '골퍼' : n };
 window.GolfBook = function (store) {
-  for (const k in CHECK) { const v = store.get(k); if (v == null) continue; const q = CHECK[k](v); if (q == null) store.del(k); else if (JSON.stringify(q) !== JSON.stringify(v)) store.set(k, q); }
-  const B = { bad, week: () => Math.floor((Date.now() + 9 * 36e5 - 4 * 864e5) / 6048e5), today: () => ymd(Date.now()), yesterday: () => ymd(Date.now() - 864e5),
+  for (const k in CHECK) { if (k === 'save') continue; const v = store.get(k); if (v == null) continue; const q = CHECK[k](v); if (q == null) store.del(k); else if (JSON.stringify(q) !== JSON.stringify(v)) store.set(k, q); }
+  const B = { save: () => CHECK.save(store.get('save')), bad, week: () => Math.floor((Date.now() + 9 * 36e5 - 4 * 864e5) / 6048e5), today: () => ymd(Date.now()), yesterday: () => ymd(Date.now() - 864e5),
     /* 라운드 하나를 통계에 더함 */
     add(r, scores, s) { const t = CHECK.tot(store.get('tot')); t.r++; t.h += scores.length; scores.forEach((n, i) => { const d = n - r.pars[i]; if (n === 1) t.hio++; if (d <= -2) t.eg++; else if (d === -1) t.bd++; else if (d === 0) t.pr++; }); for (const k of ['putts', 'fw', 'fwN', 'gir', 'pf']) t[k] += s[k] || 0; t.long = Math.max(t.long, s.long || 0); store.set('tot', t); },
     /* 오늘의 코스를 며칠째 이어 쳤는지 */

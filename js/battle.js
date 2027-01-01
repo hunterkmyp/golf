@@ -30,7 +30,8 @@ window.GolfBattle = function (X) {
   }
   const here = () => [...N.players].filter(([, p]) => !p.gone && Date.now() - p.seen < 60e3);
   function drawRoom() {
-    if (!sheet('room')) return; const R = N.room, L = here(), h = isHost(), go = $('btGo'); if (!R) { $('btHead').textContent = '들어가는 중…'; return; }
+    const R = N.room, L = here(), h = isHost(), go = $('btGo'); if (!sheet('room') || !go) return;   // 시작하는 순간에는 창 내용이 이미 바뀌어 있음
+    if (!R) { $('btHead').textContent = '들어가는 중…'; return; }
     $('btHead').textContent = `${R.n} 님의 방 · ${L.length}/${N.max}명`; go.hidden = !h; go.disabled = L.length < 2; go.textContent = L.length < 2 ? '상대를 기다리는 중' : '시작';
     const seg = (k, v, a) => h ? `<div class="seg">${a.map(([q, t]) => `<button data-a="b:${k}:${q}" class="${v === q ? 'on' : ''}">${t}</button>`).join('')}</div>` : `<b>${a.find(q => q[0] === v)[1]}</b>`;
     const P = h ? N.livePeople().filter(p => p.b !== 2 && !N.players.has(p.id)) : [];
@@ -42,7 +43,7 @@ window.GolfBattle = function (X) {
     e.innerHTML = `<p><b>${esc(i.n)}</b> 님의 대결 신청<br><small>${i.c}홀 · ${LV[i.l]}</small></p><button class="btn" data-b="no">거절</button><button class="btn main" data-b="yes">받기</button>`; e.hidden = false; S.invite(); if (navigator.vibrate) try { navigator.vibrate([60, 60, 60]); } catch (x) {}
   }
   $('inv').addEventListener('click', e => { const b = e.target.dataset.b; if (!b) return; const i = N.invite; $('inv').hidden = true; if (b === 'no') N.decline(); else if (i) enter(i.id); });
-  async function enter(id) { if (B.busy) return; B.busy = true; toast('들어가는 중…', 900); let r; try { r = await N.join(id); } catch (e) { r = 'net'; } B.busy = false; if (r === 'ok') { N.lobby(false); room(); } else { menu(); toast(r === 'full' ? '방이 가득 찼어요' : r === 'gone' ? '없어진 방이에요' : '연결하지 못했어요', 1800); $('toast').parentNode === $('hud') || 0; } }
+  async function enter(id) { if (B.busy) return; B.busy = true; toast('들어가는 중…', 900); let r; try { r = await N.join(id); } catch (e) { r = 'net'; } B.busy = false; if (r === 'ok') { B.g = 0; N.lobby(false); room(); } else { menu(); toast(r === 'full' ? '방이 가득 찼어요' : r === 'gone' ? '없어진 방이에요' : '연결하지 못했어요', 1800); $('toast').parentNode === $('hud') || 0; } }
   const seed = () => 1 + Math.floor(Math.random() * 999999);
   function begin() { const L = here().map(p => p[0]).slice(0, N.max); if (!isHost() || L.length < 2) return; B.auto = false; N.patch({ st: 1, g: N.room.g + 1, s: seed(), pl: L, k: L.length, v: '' }); start(); }
   function act(a) {
@@ -50,7 +51,7 @@ window.GolfBattle = function (X) {
     if (k === 'menu') menu();
     else if (k === 'name') { const n = $('btName').value.trim().slice(0, 12); if (!n) return; if (GolfName.bad(n)) return menu('쓸 수 없는 말이 들어 있어요. 다른 닉네임을 넣어 주세요.'); store.set('nick', n); menu(); }
     else if (k === 'out') { N.lobby(false); X.titleMenu(); }
-    else if (k === 'make' || k === 'call') { if (B.busy) return; B.busy = true; B.auto = k === 'call'; const o = Object.assign({ c: 3, l: opt.level }, store.get('room', {})); N.create({ c: o.c, l: o.l, v: v || '', s: seed() }).then(() => { B.busy = false; room(); }, () => { B.busy = false; toast('방을 만들지 못했어요', 1600); }); }
+    else if (k === 'make' || k === 'call') { if (B.busy) return; B.busy = true; B.auto = k === 'call'; const o = Object.assign({ c: 3, l: opt.level }, store.get('room', {})); N.create({ c: o.c, l: o.l, v: v || '', s: seed() }).then(() => { B.busy = false; B.g = 0; room(); }, () => { B.busy = false; toast('방을 만들지 못했어요', 1600); }); }
     else if (k === 'join') enter(v);
     else if (k === 'inv') { N.invite2 = v; N.patch({ v }); drawRoom(); }
     else if (k === 'c' || k === 'l') { if (isHost()) { N.patch({ [k]: +v }); store.set('room', { c: N.room.c, l: N.room.l }); drawRoom(); } }
@@ -68,7 +69,7 @@ window.GolfBattle = function (X) {
     X.busy(() => { if (!B.on) return; X.startRound(R.s, R.c, R.l, back); B.pl.forEach((u, i) => { if (u !== N.me) addRiv(u, i); }); if (!back) sync(); $('riv').hidden = false; bar(); S.start(); toast(`${B.pl.length}명 대결 시작!`, 2200); });
   }
   function stopRound() { B.on = false; B.end = false; clearRiv(); $('riv').hidden = true; wake(false); }
-  function quit() { stopRound(); N.leave(); }
+  function quit() { stopRound(); N.leave(); B.g = 0; }   // 판 번호는 방마다 새로 세므로 비움(안 비우면 다음 방의 첫 판을 이미 한 판으로 착각)
   /* 내 상태 보내기 */
   function sync() { if (!B.on || !G.round) return; const p = G.pos || G.hole.tee; N.push({ g: B.g, f: B.f, s: JSON.stringify({ i: G.ix, k: G.strokes, c: G.scores, x: r3(p.x), z: r3(p.z), q: B.q, h: B.sh, m: B.m, o: W.golfer.fit, e: X.look() }) }); }
   function shot(o) { if (!B.on) return; B.q++; B.m = o.pf ? 2 : 1; B.sh = [r3(o.x), r3(o.z), r6(o.aim), o.club, r6(o.p), r6(o.err), r6(o.curve), r6(o.spin), o.range]; sync(); }
