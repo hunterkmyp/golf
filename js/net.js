@@ -13,6 +13,7 @@ let db, F, loading, subs = {}, tick, lastOn = 0, lastRoom = 0, lastP = 0, mine =
 const D = (...p) => F.doc(db, ...p), now = () => Date.now() + (N.off > -1e14 ? N.off : 0), ms = t => t && t.toMillis ? t.toMillis() : 0;
 const name = v => { const n = String(v == null ? '' : v).slice(0, 12); return n ? GolfName.show(n) : '?'; };
 const quiet = p => p.catch(e => { N.err = e && e.code; if (N.err === 'permission-denied') emit('denied'); });
+const quick = p => Promise.race([quiet(p), new Promise(r => setTimeout(r, 5000))]);   // 끊겨 있으면 답이 안 오므로 5초까지만
 const stop = k => { if (subs[k]) { subs[k](); delete subs[k]; } };
 /* 서버 시각 어림: 방금 받은 문서의 가장 새 시각으로 맞춤 */
 const clock = s => { if (s.metadata.fromCache || s.metadata.hasPendingWrites) return; s.docs.forEach(d => { const t = ms(d.data().t); if (t) N.off = Math.max(N.off, t - Date.now()); }); };
@@ -30,8 +31,10 @@ async function score(t, b, e) { await load(); const w = F.writeBatch(db), d = F.
 /* 내가 올린 순위 기록 지우기 */
 async function unscore(p) { await load(); await F.deleteDoc(F.doc(db, p)); }
 /* 접속 표시 켜기 */
-async function online(nick) { await load(); N.name = name(nick); lastOn = 0; beat(); if (!subs.inv) subs.inv = F.onSnapshot(F.query(F.collection(db, 'rm'), F.where('v', '==', N.me), F.limit(3)), s => { const d = s.docs.map(x => ({ id: x.id, ...x.data({ serverTimestamps: 'estimate' }) })).filter(r => r.v === N.me && now() - ms(r.t) < 70e3 && r.id !== N.rid && ID.test(r.id)); N.invite = d[0] ? { id: d[0].id, n: name(d[0].n), c: d[0].c === 9 ? 9 : 3, l: [0, 1, 2].includes(d[0].l) ? d[0].l : 1 } : null; emit('invite', N.invite); }, () => stop('inv')); }
-function writeOn() { lastOn = Date.now(); return quiet(F.setDoc(D('on', N.me), own({ n: N.name, b: N.rid ? 2 : N.busy, t: F.serverTimestamp() }))); }
+async function online(nick) { await load(); N.name = name(nick); lastOn = 0; if (N.off < -1e14 && !document.hidden) { await writeOn(); await sync(); } else beat(); if (!subs.inv) subs.inv = F.onSnapshot(F.query(F.collection(db, 'rm'), F.where('v', '==', N.me), F.limit(3)), s => { const d = s.docs.map(x => ({ id: x.id, ...x.data({ serverTimestamps: 'estimate' }) })).filter(r => r.v === N.me && now() - ms(r.t) < 70e3 && r.id !== N.rid && ID.test(r.id)); N.invite = d[0] ? { id: d[0].id, n: name(d[0].n), c: d[0].c === 9 ? 9 : 3, l: [0, 1, 2].includes(d[0].l) ? d[0].l : 1 } : null; emit('invite', N.invite); }, () => stop('inv')); }
+/* 기기 시계가 틀려도 되게, 방금 쓴 내 접속 표시의 서버 시각으로 맞춤. 한 번만 */
+const sync = () => new Promise(ok => { const off = F.onSnapshot(F.query(F.collection(db, 'on'), F.orderBy('t', 'desc'), F.limit(1)), s => { if (s.metadata.fromCache) return; clock(s); ok(); setTimeout(() => off(), 0); }, ok); setTimeout(ok, 5000); });
+function writeOn() { lastOn = Date.now(); return quick(F.setDoc(D('on', N.me), own({ n: N.name, b: N.rid ? 2 : N.busy, t: F.serverTimestamp() }))); }
 function beat() {
   if (!N.ready || !N.name) return; const t = Date.now();
   if (!document.hidden && t - lastOn > HB_ON) writeOn();

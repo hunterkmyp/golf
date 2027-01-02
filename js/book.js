@@ -29,8 +29,8 @@ window.GolfBook = function (store) {
   const B = { save: () => CHECK.save(store.get('save')), bad, week: () => Math.floor((Date.now() + 9 * 36e5 - 4 * 864e5) / 6048e5), today: () => ymd(Date.now()), yesterday: () => ymd(Date.now() - 864e5),
     /* 라운드 하나를 통계에 더함 */
     add(r, scores, s) { const t = CHECK.tot(store.get('tot')); t.r++; t.h += scores.length; scores.forEach((n, i) => { const d = n - r.pars[i]; if (n === 1) t.hio++; if (d <= -2) t.eg++; else if (d === -1) t.bd++; else if (d === 0) t.pr++; }); for (const k of ['putts', 'fw', 'fwN', 'gir', 'pf']) t[k] += s[k] || 0; t.long = Math.max(t.long, s.long || 0); store.set('tot', t); },
-    /* 오늘의 코스를 며칠째 이어 쳤는지 */
-    daily() { const d = CHECK.days(store.get('days')), t = B.today(); if (d.last !== t) { d.n = d.last === B.yesterday() ? d.n + 1 : 1; d.last = t; d.b = Math.max(d.b, d.n); store.set('days', d); } return d; },
+    /* 오늘의 코스를 며칠째 이어 쳤는지. 자정을 넘겨 끝내도 그 코스의 날짜로 셈 */
+    daily(seed) { const d = CHECK.days(store.get('days')), t = 20000000 + seed, was = ymd(Date.UTC(Math.floor(t / 1e4), Math.floor(t / 100) % 100 - 1, t % 100) - 33 * 36e5); if (t > d.last) { d.n = d.last === was ? d.n + 1 : 1; d.last = t; d.b = Math.max(d.b, d.n); store.set('days', d); } return d; },
     streak() { const d = CHECK.days(store.get('days')); return d.last === B.today() || d.last === B.yesterday() ? d.n : 0; },
     pack() { const o = { app: 'birdie-breeze', v: 1 }; for (const k of ['rec', 'goals', 'tot', 'putt', 'days']) o[k] = CHECK[k](store.get(k)); return JSON.stringify(o); },
     /* 가져오기: 지우지 않고 합침. 같은 기록은 한 번만, 숫자는 큰 쪽 */
