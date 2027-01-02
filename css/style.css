@@ -181,3 +181,4 @@ table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}.scr
 @media (max-height:480px){.res .scroll th{white-space:nowrap}.res:has(.rank)>.note{order:3;grid-column:1/-1}}
 @media (max-height:480px){.res .scroll .m{width:25px;height:25px;font-size:15px}}
 @media (max-height:480px){.res .scroll table{table-layout:fixed;width:100%}.res .scroll th:first-child{width:36px;min-width:36px}}
+@media (max-height:480px){#meterTop{align-items:center;line-height:1.2}}

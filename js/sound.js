@@ -83,7 +83,8 @@ function Engine(ac, dest, lite) {   // lite: 폰에서는 음악 울림과 겹�
 
 let ac, E, vol = .8, mv = .5, windG, windF, birdT = 0, want = '', cur = '', bar = 0, next = 0, gT = 0;
 function init() {
-  if (ac) { if (ac.state === 'suspended' && !document.hidden) ac.resume(); return; } const A = window.AudioContext || window.webkitAudioContext; if (!A) return; ac = new A(); E = Engine(ac, ac.destination, matchMedia('(pointer:coarse)').matches); E.sfx.gain.value = vol; E.mus.gain.value = mv * .85;
+  if (ac) { if (ac.state !== 'running' && !document.hidden) ac.resume().catch(() => {}); return; }   // 아이폰은 전화 · 시리가 끼어들면 'interrupted' 가 됨
+  const A = window.AudioContext || window.webkitAudioContext; if (!A) return; ac = new A(); E = Engine(ac, ac.destination, matchMedia('(pointer:coarse)').matches); E.sfx.gain.value = vol; E.mus.gain.value = mv * .85;
   const n = ac.createBufferSource(), b = ac.createBuffer(1, ac.sampleRate * 3, ac.sampleRate), d = b.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; n.buffer = b; n.loop = true; windF = ac.createBiquadFilter(); windF.type = 'bandpass'; windF.frequency.value = 320; windF.Q.value = .5; windG = ac.createGain(); windG.gain.value = 0; n.connect(windF).connect(windG).connect(E.sfx); n.start(); setInterval(pump, 120);
 }
 /* 곡 이어 붙이기: 조금 앞서 한 마디씩 예약. 곡이 바뀌면 줄였다가 새로 시작 */
@@ -92,7 +93,7 @@ const API = { init, vol(v) { vol = v; if (E) E.sfx.gain.value = v; }, musicVol(v
   /* 팡파르가 울릴 때 음악을 잠깐 낮춤 */
   dip(s) { if (!E || want !== cur) return; const t = ac.currentTime, g = E.duck.gain; g.cancelScheduledValues(t); g.setTargetAtTime(.35, t, .06); g.setTargetAtTime(1, t + s, .5); },
   wind(v) { if (windG) { windG.gain.setTargetAtTime(.010 + v * .009, ac.currentTime, .6); windF.frequency.setTargetAtTime(250 + v * 45 + Math.random() * 80, ac.currentTime, 1.2); } }, calm() { if (windG) windG.gain.setTargetAtTime(.004, ac.currentTime, .6); },
-  birds(dt, on) { if (!ac || !on) return; birdT -= dt; if (birdT > 0) return; birdT = 4 + Math.random() * 9; API.bird(); }, mute(b) { if (!ac) return; b ? ac.suspend() : ac.resume(); },
+  birds(dt, on) { if (!ac || !on) return; birdT -= dt; if (birdT > 0) return; birdT = 4 + Math.random() * 9; API.bird(); }, mute(b) { if (!ac) return; (b ? ac.suspend() : ac.resume()).catch(() => {}); },
   /* 시험용: 소리를 파일로 계산 */
   async render(kind, name, sec, arg) { const o = new OfflineAudioContext(2, 44100 * sec, 44100), e = Engine(o, o.destination); e.sfx.gain.value = .8; e.mus.gain.value = .5 * .85; if (kind === 'm') { let t = .1, b = 0; while (t < sec) t += e.bar(name, b++, t); } else e.fx[name](arg == null ? 1 : arg); return o.startRendering(); }, SONG };
 for (const k of ['tick', 'open', 'gauge', 'set', 'club', 'swing', 'wood', 'iron', 'sand', 'putt', 'bounce', 'leaf', 'trunk', 'splash', 'pin', 'lip', 'cup', 'clap', 'perfect', 'good', 'par', 'bad', 'birdie', 'invite', 'start', 'count']) API[k] = (...a) => { if (ac && ac.state === 'running') E.fx[k](...a); };

@@ -201,7 +201,7 @@ class World {
   /* ── 홀 바꾸기 ── */
   setHole(h) {
     this.hole = h; const id = C.THEMES[h.theme].id, K = this.K = LOOK[id], u = this.u, G = this.holeG;
-    G.traverse(o => { if (o.geometry && !o.userData.keep) o.geometry.dispose(); }); G.clear(); if (u.uMask.value) { u.uMask.value.dispose(); u.uHgt.value.dispose(); }
+    G.traverse(o => { if (o.isInstancedMesh) o.dispose(); if (o.geometry && !o.userData.keep) o.geometry.dispose(); }); G.clear(); if (u.uMask.value) { u.uMask.value.dispose(); u.uHgt.value.dispose(); }
     u.uTop.value.set(K.top); u.uHor.value.set(K.hor); u.uSunC.value.set(K.sun); u.uSunD.value.set(...K.dir).normalize(); u.uCloud.value = K.cloud; u.uCum.value = K.cum; u.uRidge.value.set(...K.ridge); u.uFar.value.set(K.far); u.uAirC.value.set(K.air[0]); u.uAir.value.set(K.air[1], K.air[2], 0, 0); this.air.geometry.instanceCount = this.low ? K.air[3] >> 1 : K.air[3]; u.uWat.value.set(K.wat);
     for (const [a, b] of [['cFw', 'fw'], ['cGr', 'gr'], ['cRo', 'ro'], ['cDp', 'dp'], ['cSoil', 'soil'], ['cRock', 'rock'], ['cSand', 'sand']]) u[a].value.set(K[b]);
     u.uDesert.value = id === 'desert' ? 1 : 0; u.uRot.value = (h.seed % 100) / 60; u.uWind.value.set(h.wind.x, h.wind.z); u.uRect.value.set(h.ox, h.minZ, C.W, h.maxZ - h.minZ);
