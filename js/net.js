@@ -32,8 +32,9 @@ async function score(t, b, e) { await load(); const w = F.writeBatch(db), d = F.
 async function unscore(p) { await load(); await F.deleteDoc(F.doc(db, p)); }
 /* 접속 표시 켜기 */
 async function online(nick) { await load(); N.name = name(nick); lastOn = 0; if (N.off < -1e14 && !document.hidden) { await writeOn(); await sync(); } else beat(); if (!subs.inv) subs.inv = F.onSnapshot(F.query(F.collection(db, 'rm'), F.where('v', '==', N.me), F.limit(3)), s => { const d = s.docs.map(x => ({ id: x.id, ...x.data({ serverTimestamps: 'estimate' }) })).filter(r => r.v === N.me && now() - ms(r.t) < 70e3 && r.id !== N.rid && ID.test(r.id)); N.invite = d[0] ? { id: d[0].id, n: name(d[0].n), c: d[0].c === 9 ? 9 : 3, l: [0, 1, 2].includes(d[0].l) ? d[0].l : 1 } : null; emit('invite', N.invite); }, () => stop('inv')); }
-/* 기기 시계가 틀려도 되게, 방금 쓴 내 접속 표시의 서버 시각으로 맞춤. 한 번만 */
-const sync = () => new Promise(ok => { const off = F.onSnapshot(F.query(F.collection(db, 'on'), F.orderBy('t', 'desc'), F.limit(1)), s => { if (s.metadata.fromCache) return; clock(s); ok(); setTimeout(() => off(), 0); }, ok); setTimeout(ok, 5000); });
+/* 기기 시계가 틀려도 되게, 방금 쓴 내 접속 표시의 서버 시각으로 맞춤. 한 번만.
+   내 기기에 있던 것과 내용이 같으면 서버 확인은 metadata 만 바뀌므로 includeMetadataChanges 가 있어야 알림이 옴 */
+const sync = () => new Promise(ok => { const off = F.onSnapshot(F.query(F.collection(db, 'on'), F.orderBy('t', 'desc'), F.limit(1)), { includeMetadataChanges: true }, s => { if (s.metadata.fromCache || s.metadata.hasPendingWrites) return; clock(s); ok(); setTimeout(() => off(), 0); }, ok); setTimeout(ok, 5000); });
 function writeOn() { lastOn = Date.now(); return quick(F.setDoc(D('on', N.me), own({ n: N.name, b: N.rid ? 2 : N.busy, t: F.serverTimestamp() }))); }
 function beat() {
   if (!N.ready || !N.name) return; const t = Date.now();
